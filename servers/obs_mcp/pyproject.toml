@@ -1,0 +1,20 @@
+[project]
+name = "obs-mcp"
+version = "0.2.0"
+description = "Vanilla OBS Studio WebSocket v5 MCP Server for Streaming & Production Control (Zero Input Hooks, Zero Screen/Webcam Peeks, Zero External Dependencies)"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.26.0,<2",
+]
+
+[project.scripts]
+obs-mcp = "obs_mcp.server:main"
+
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["obs_mcp"]
