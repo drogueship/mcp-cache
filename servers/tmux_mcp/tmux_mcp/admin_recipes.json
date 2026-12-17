@@ -1,0 +1,38 @@
+{
+  "mysql_create_user_db": {
+    "title": "MySQL / MariaDB Create DB & User (Bob's DB Recipe)",
+    "category": "database",
+    "description": "Standard boilerplate for provisioning database and dedicated credentials.",
+    "snippet": "CREATE DATABASE IF NOT EXISTS bobsdb;\nGRANT ALL ON bobsdb.* TO 'bob'@'localhost' IDENTIFIED BY '<CHANGE_ME_STRONG_PASSWORD>';\nFLUSH PRIVILEGES;"
+  },
+  "openldap_slapd_setup": {
+    "title": "OpenLDAP slapd Install & Base OU Discovery",
+    "category": "directory",
+    "description": "Debian/Ubuntu slapd install and automated extraction of root DIT / naming contexts.",
+    "snippet": "sudo apt-get update && sudo apt-get install -y slapd ldap-utils\n# Discover your brand new base OU / suffix naming context:\nldapsearch -x -H ldap://localhost -s base -b '' '(objectClass=*)' namingContexts"
+  },
+  "find_config_template": {
+    "title": "Hunt and Provision config.php.default",
+    "category": "web",
+    "description": "Finds config.php.default or config.sample.php and copies it in-place.",
+    "snippet": "CONFIG_FILE=$(find . -maxdepth 3 -name 'config.php.default' -o -name 'config.sample.php' | head -n 1)\nif [ -n \"$CONFIG_FILE\" ]; then\n    TARGET_DIR=$(dirname \"$CONFIG_FILE\")\n    cp -v \"$CONFIG_FILE\" \"$TARGET_DIR/config.php\"\n    echo \"Created $TARGET_DIR/config.php from template.\"\nelse\n    echo \"No config template found!\"\nfi"
+  },
+  "gemini_cli_cheatsheet": {
+    "title": "Gemini CLI Install, Headless (-p) & JSON Automation",
+    "category": "ai-cli",
+    "description": "Install @google/gemini-cli and run clean ANSI-free headless or piped commands.",
+    "snippet": "# Install or run via npx:\nnpm install -g @google/gemini-cli\n# Headless one-shot prompt (NO_COLOR=1 keeps tmux captures clean):\nNO_COLOR=1 gemini -p \"Summarize this repo and list open TODOs\"\n# Structured JSON output for scripts:\nNO_COLOR=1 gemini -p \"Audit config\" --output-format json\n# Pipe diff or logs into gemini-cli:\ngit diff | NO_COLOR=1 gemini -p \"Review this diff for regressions\""
+  },
+  "gemini_cli_mcp_connect": {
+    "title": "Connect Gemini CLI to Santa MCP Proxy (Streamable HTTP)",
+    "category": "ai-cli",
+    "description": "Registers Santa's PHP MCP Proxy (http://127.0.0.1:8080) inside gemini-cli.",
+    "snippet": "# Register Santa MCP Proxy with gemini-cli over Streamable HTTP:\ngemini mcp add --transport http santa-mcp http://127.0.0.1:8080\n# Verify registered MCP servers:\ngemini mcp list"
+  },
+  "gemini_cli_tmux_driver": {
+    "title": "Run Gemini CLI Cleanly Inside a Tmux Pane (Zero ANSI Noise)",
+    "category": "ai-cli",
+    "description": "Spawns a detached tmux window running NO_COLOR=1 gemini for over-the-shoulder AI sessions.",
+    "snippet": "tmux new-session -d -s santa_workshop -n gemini\ntmux send-keys -t santa_workshop:gemini 'NO_COLOR=1 gemini' C-m\n# Peek cleanly (our tmux_peek strips ANSI escapes & watch headers automatically):\ntmux capture-pane -p -J -t santa_workshop:gemini -S -80"
+  }
+}
