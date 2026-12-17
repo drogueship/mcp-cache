@@ -1,0 +1,20 @@
+[project]
+name = "citadel-mcp"
+version = "0.1.0"
+description = "Citadel Groupware protocol & GroupDAV integration through the Model Context Protocol"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.26.0,<2",
+]
+
+[project.scripts]
+citadel-mcp = "citadel_mcp.server:main"
+
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["citadel_mcp"]
