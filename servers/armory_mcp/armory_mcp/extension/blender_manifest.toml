@@ -1,0 +1,35 @@
+schema_version = "1.0.0"
+
+id = "armory_mcp"
+version = "1.3.0"
+name = "Armory MCP"
+tagline = "Local Armory3D pipeline, MCP bridge, and multi-format exporter"
+maintainer = "Armory MCP Maintainers"
+type = "add-on"
+
+# Official Blender Extensions Platform tags (validated via blender --command extension validate)
+tags = ["Import-Export", "Development", "Game Engine", "System"]
+
+blender_version_min = "4.2.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+
+copyright = [
+  "2026 Armory MCP Contributors",
+]
+
+[permissions]
+files = "Export 3D assets and write Armory3D Haxe traits to Sources"
+network = "Local loopback TCP bridge on 127.0.0.1:9877 for local MCP"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "/*.pyc",
+  "/*.pyo",
+  "/.git/",
+  "/.DS_Store",
+  "/dist/",
+]
