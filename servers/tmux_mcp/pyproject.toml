@@ -1,0 +1,27 @@
+[project]
+name = "tmux-mcp"
+version = "0.1.0"
+description = "Tmux session, window, pane, and automation integration through the Model Context Protocol"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.26.0,<2",
+]
+
+[project.scripts]
+tmux-mcp = "tmux_mcp.server:main"
+
+[tool.pytest.ini_options]
+python_files = ["test_*.py"]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["tmux_mcp"]
+
+[tool.setuptools.package-data]
+tmux_mcp = ["admin_recipes.json"]
