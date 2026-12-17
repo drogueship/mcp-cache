@@ -1,0 +1,23 @@
+[project]
+name = "santas-helper-mcp"
+version = "0.2.0"
+description = "Santa's Little Helper — Ninite-style Linux provisioning script generator MCP server & standalone PHP UI"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.26.0,<2",
+]
+
+[project.scripts]
+santas-helper-mcp = "santas_helper.server:main"
+
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["santas_helper"]
+
+[tool.setuptools.package-data]
+santas_helper = ["*.php"]
