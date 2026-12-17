@@ -64,7 +64,7 @@
     {
       "id": "upbge_mcp",
       "name": "UPBGE Native bpy + bge",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "category": "3d",
       "icon": "🕹️",
       "description": "Zero-API UPBGE bridge on port 9879 for native bpy editing and live 60 FPS bge game-loop physics, raycasting, and scripting.",

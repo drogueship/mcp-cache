@@ -13,6 +13,7 @@ Call `get_guide(topic)` to load specialized offline references:
 - `bge_multiplayer` — UPBGE built-in Network Logic Nodes (`LAN Server`, `LAN Client`, `Serialize Data`, `Send Data`, `Rebuild Data`) plus non-blocking Python `socket` patterns.
 - `style_interstate76` — Mandatory visual spec for this project (1997 flat-shaded low-poly geometry, Linear RGB palette, lighting, UPBGE EEVEE settings, and self-audit script).
 - `bpy` — Version-proof Blender `bpy` scripting across UPBGE 0.36 (Blender 3.6 LTS), 0.4x, and 0.5x+.
+- `rigging` — Building armatures from Python in Editor mode, bone-parented mechanical rigs, skinning/weights, keyframing Actions, and UPBGE `playAction` + physics pairing.
 - `materials` & `scene` — Material node setup, framing, scale, and camera verification.
 
 ---

@@ -192,7 +192,7 @@ def create_server():
 
     @mcp.tool()
     def get_guide(topic: str = "list") -> str:
-        """Load an offline UPBGE/bpy craft guide (bge_quickstart, bge_api, bge_multiplayer, style_interstate76, bpy, materials, scene, or 'list')."""
+        """Load an offline UPBGE/bpy craft guide (bge_quickstart, bge_api, bge_multiplayer, style_interstate76, bpy, materials, rigging, scene, or 'list')."""
         return ub.get_guide(topic)
 
     @mcp.tool()

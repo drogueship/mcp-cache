@@ -20,9 +20,9 @@ summary: Building a playable UPBGE scene - scale, grounding, composition, proced
 ## Getting assets
 
 `upbge_mcp` runs completely offline with zero external cloud APIs:
-- **Procedural `bmesh` / `bpy` scripting:** Build flat-shaded vehicles, props, arenas, grids, mesas, and modular level geometry via `execute_blender_code`.
+- **Procedural `bmesh` / `bpy` scripting:** Build flat-shaded vehicles, props, arenas, grids, mesas, modular level geometry, and custom armatures/rigs (`get_guide("rigging")`) directly via `execute_blender_code`.
 - **Breakable rigid-body props:** Use `create_breakable(object_type=...)` for destructible crates, glass panes, pots, and pillars wired for `shatter_object`.
-- **Local reference `.blend` files:** Append or link meshes, armatures, and animation Actions from local `.blend` files in `execute_blender_code` (`bpy.data.libraries.load(...)`), keeping unit scale (`1.0, 1.0, 1.0`).
+- **Local reference `.blend` files (optional):** Append or link pre-made meshes, armatures, and animation Actions from local `.blend` files in `execute_blender_code` (`bpy.data.libraries.load(...)`), keeping unit scale (`1.0, 1.0, 1.0`).
 - **Share mesh data:** Build once and duplicate with `obj.copy()` for repeated props, pickups, or grid tiles.
 
 Match the style. Keep polygon density and flat shading consistent across every object in the frame.
