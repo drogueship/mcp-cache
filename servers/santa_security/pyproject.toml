@@ -1,0 +1,33 @@
+[project]
+name = "santa-security-mcp"
+version = "0.2.0"
+description = "Admin firewall config file generator by default (nftables, fail2ban, syslog-ng, Apache RewriteMap) with --no-root safety flag and opt-in live execution"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.26.0,<2",
+]
+
+[project.optional-dependencies]
+mysql = [
+    "pymysql>=1.1.0",
+]
+
+[project.scripts]
+santa-security-mcp = "santa_security.server:main"
+santa-security = "santa_security.cli:main"
+
+[tool.pytest.ini_options]
+python_files = ["test_*.py"]
+testpaths = ["santa_security/tests"]
+
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["santa_security"]
+
+[tool.setuptools.package-data]
+santa_security = ["nfsample.conf", "schema.sql"]
