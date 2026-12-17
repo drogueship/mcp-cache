@@ -1,0 +1,27 @@
+[project]
+name = "keyshow-mcp"
+version = "0.2.0"
+description = "Fork of KeyShow: Windows Global Input Hook, Screen & Webcam Vision, Input Interaction, and OBS Studio MCP Server for Streaming & AI Co-Hosting"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.26.0,<2",
+]
+
+[project.optional-dependencies]
+vision = [
+    "pillow>=10.0.0",
+    "opencv-python>=4.9.0",
+]
+
+[project.scripts]
+keyshow-mcp = "keyshow_mcp.server:main"
+keyshow-overlay = "keyshow_mcp.overlay:main"
+
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["keyshow_mcp"]
