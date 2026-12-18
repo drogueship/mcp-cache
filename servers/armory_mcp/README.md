@@ -19,3 +19,10 @@ python -m armory_mcp.server --transport streamable-http --port 8090
 
 ## Blender Extension
 Install `armory_mcp/dist/armory_mcp-1.3.0.zip` (Blender 4.2+) or `armory_mcp/dist/armory_mcp_legacy-1.3.0.zip` (legacy) inside Blender. See `armory_mcp/extension/README.md` for details.
+
+## Credits & License
+
+This project is a fork/derivative work based on [mcp-for-blender](https://github.com/ahujasid/mcp-for-blender), adapted to support UPBGE and Armory3D workflows.
+
+* **License:** Distributed under the **GPL-3.0-or-later** license. See the [LICENSE](LICENSE) file for details.
+* **Modifications:** Modified from the original upstream project (December 2026) to add Armory3D support and custom tooling. All original copyright notices have been retained.
