@@ -256,11 +256,11 @@ class TmuxManager:
         if literal:
             res = self._run_tmux(["send-keys", "-t", target, "-l", command])
             if res.get("success") and press_enter:
-                res = self._run_tmux(["send-keys", "-t", target, "C-m"])
+                res = self._run_tmux(["send-keys", "-t", target, "Enter"])
         else:
             args = ["send-keys", "-t", target, command]
             if press_enter:
-                args.append("C-m")
+                args.append("Enter")
             res = self._run_tmux(args)
         return {
             "success": res["success"],

@@ -36,6 +36,21 @@ class TestTmuxManager(unittest.TestCase):
         cap = tm.capture_pane("santa:0.0", lines=20)
         self.assertEqual(cap["screen_text"], "ready>")
 
+    def test_send_keys_uses_enter_for_psmux_compat(self):
+        seen = []
+
+        def fake_runner(cmd):
+            seen.append(cmd)
+            return {"success": True, "stdout": "", "stderr": "", "returncode": 0}
+
+        tm = TmuxManager(default_session="santa", runner=fake_runner)
+        tm.send_keys("%1", "echo hi", press_enter=True)
+        self.assertEqual(seen[-1][-1], "Enter")
+
+        tm.send_keys("%1", "echo hi", press_enter=True, literal=True)
+        self.assertEqual(seen[-2][-2:], ["-l", "echo hi"])
+        self.assertEqual(seen[-1][-1], "Enter")
+
     def test_missing_binary_reports_winget_psmux(self):
         from unittest.mock import patch
 
