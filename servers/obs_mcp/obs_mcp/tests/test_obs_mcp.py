@@ -384,6 +384,19 @@ class TestVanillaOBSMCP(unittest.TestCase):
         self.assertTrue(resps[6]["result"]["isError"])
         self.assertIn("turned OFF", resps[6]["result"]["content"][0]["text"])
 
+    def test_fastmcp_server_registration(self) -> None:
+        try:
+            import mcp  # noqa: F401
+        except ImportError:
+            self.skipTest("mcp package not installed")
+        from obs_mcp.server import create_fastmcp_server
+
+        fastmcp_srv, _client = create_fastmcp_server()
+        tools = fastmcp_srv._tool_manager.list_tools()
+        self.assertEqual(len(tools), 14)
+        self.assertIn("obs_connect", {t.name for t in tools})
+        self.assertIn("obs_peek", {t.name for t in tools})
+
 
 if __name__ == "__main__":
     unittest.main()

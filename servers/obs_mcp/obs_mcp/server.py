@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 import sys
 import time
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, get_type_hints
 
 from . import __version__
 from .client import OBSClient
@@ -372,11 +372,20 @@ def create_fastmcp_server(obs: OBSClient | None = None):
                 except Exception as exc:
                     return json.dumps({"ok": False, "error": str(exc)}, indent=2)
 
+            resolved_hints = get_type_hints(func)
+            sig = inspect.signature(func)
+            resolved_params = [
+                param.replace(annotation=resolved_hints.get(pname, param.annotation))
+                for pname, param in sig.parameters.items()
+            ]
             _wrapped.__name__ = tool_name
             _wrapped.__doc__ = tool_doc
-            _wrapped.__signature__ = inspect.signature(func)
+            _wrapped.__signature__ = sig.replace(
+                parameters=resolved_params,
+                return_annotation=inspect.Signature.empty,
+            )
             _wrapped.__annotations__ = {
-                k: v for k, v in getattr(func, "__annotations__", {}).items() if k != "return"
+                k: v for k, v in resolved_hints.items() if k != "return"
             }
             return _wrapped
 
