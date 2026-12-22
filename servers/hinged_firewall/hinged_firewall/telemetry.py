@@ -1,16 +1,15 @@
 """
-Santa Firewall Counter Inspection & Telemetry Insights Engine.
+Hinged Firewall Counter Inspection & Telemetry Insights Engine.
 Extracts, aggregates, and interprets Netfilter counters (packets & bytes) from nfsample.conf.
 
 Provides deep insights:
   - Attack profile: Non-SYN scans, Xmas tree packets, invalid flags, invalid state
-  - Santa Knock efficiency: Traffic permitted to Fred (@santas-list-nice)
+  - Allow Knock efficiency: Traffic permitted to authorized admins (@hinged-list-allow)
   - Cloudflare filtering: Origin-cloaked HTTP/HTTPS traffic volume vs dropped scans
   - Service telemetry: Citadel mail, Ejabberd, DNS, NTP
   - Threat Assessment: Threat level gauge and actionable recommendations
 """
 import re
-import json
 from typing import Dict, Any, List, Optional
 
 
@@ -77,10 +76,10 @@ class FirewallTelemetry:
         """Categorizes rules into logical telemetry buckets."""
         lower = (rule_text + " " + comment).lower()
 
-        if "santas-list-nice" in lower or "fred" in lower:
-            return "SANTA_NICE_KNOCK"
-        elif "naughty" in lower:
-            return "SANTA_NAUGHTY_DROP"
+        if "hinged-list-allow" in lower or "allow-knock" in lower or "allow list" in lower:
+            return "HINGED_ALLOW_KNOCK"
+        elif "hinged-list-deny" in lower or "deny_ips" in lower or "deny list" in lower:
+            return "HINGED_DENY_DROP"
         elif "cloudflare" in lower:
             return "CLOUDFLARE_WEB"
         elif "mail" in lower or "citadel" in lower:
@@ -115,7 +114,7 @@ class FirewallTelemetry:
     def generate_mock_telemetry_output() -> str:
         """
         Generates realistic sample nftables text output with active counters
-        demonstrating Santa's nfsample.conf under realistic internet traffic.
+        demonstrating Hinged Firewall's nfsample.conf under realistic internet traffic.
         """
         return """table inet filter {
     chain forward {
@@ -135,12 +134,12 @@ class FirewallTelemetry:
         ct state invalid counter packets 114 bytes 6840 drop comment "Drop invalid connection state"
         ip protocol icmp icmp type { echo-reply, echo-request } limit rate 2000/second counter packets 450 bytes 37800 accept comment "Permit IPv4 ping limited"
         ip protocol icmp counter packets 12 bytes 1008 accept comment "Permit all other IPv4 ICMP"
-        ip saddr @naughty_ips counter packets 84 bytes 5040 drop comment "Drop Santa naughty list"
+        ip saddr @hinged-list-deny counter packets 84 bytes 5040 drop comment "Drop Hinged deny list"
         tcp dport { 25, 143, 465, 587, 993 } ct state new counter packets 210 bytes 12600 accept comment "Citadel Mail on tower"
         tcp dport { 5222, 5223, 5269, 5280, 5443, 8443, 3478, 5349 } ct state new counter packets 85 bytes 5100 accept comment "ejabberd on tower"
         udp dport { 3478 } ct state new counter packets 310 bytes 43400 accept comment "ejabberd STUN on tower"
         tcp dport { http, https } ct state new ip saddr $cloudflare_ipv4 counter packets 18450 bytes 1476000 accept comment "Permit inbound HTTP/HTTPS from Cloudflare IPv4"
-        tcp dport { 22, 504 } ct state new ip saddr @santas-list-nice counter packets 16 bytes 960 accept comment "Permit protected ports 22, 504 from fred"
+        tcp dport { 22, 504 } ct state new ip saddr @hinged-list-allow counter packets 16 bytes 960 accept comment "Permit protected ports 22, 504 from Hinged Allow List"
         counter packets 1240 bytes 74400 comment "Count unmatched input traffic"
     }
 
@@ -178,7 +177,7 @@ class FirewallTelemetry:
             "xmas_scans": 0,
             "null_scans": 0,
             "invalid_state": 0,
-            "naughty_list_drops": 0,
+            "deny_list_drops": 0,
             "unmatched_probes": 0
         }
 
@@ -205,8 +204,8 @@ class FirewallTelemetry:
                     attack_types["null_scans"] += r["packets"]
                 elif cat == "ATTACK_INVALID_STATE":
                     attack_types["invalid_state"] += r["packets"]
-                elif cat == "SANTA_NAUGHTY_DROP":
-                    attack_types["naughty_list_drops"] += r["packets"]
+                elif cat == "HINGED_DENY_DROP":
+                    attack_types["deny_list_drops"] += r["packets"]
                 elif cat == "UNMATCHED_PROBES":
                     attack_types["unmatched_probes"] += r["packets"]
 
@@ -224,17 +223,17 @@ class FirewallTelemetry:
             threat_level = "NOMINAL / ROUTINE INTERNET NOISE"
             threat_color = "🟢"
 
-        # Santa Knock stats
-        fred_packets = categories.get("SANTA_NICE_KNOCK", 0)
+        # Hinged Allow Knock stats
+        allow_knock_packets = categories.get("HINGED_ALLOW_KNOCK", 0)
         cloudflare_packets = categories.get("CLOUDFLARE_WEB", 0)
         mail_packets = categories.get("CITADEL_MAIL", 0)
 
         # Generate Actionable Insights
         insights = []
-        if fred_packets > 0:
-            insights.append(f"🎅 Santa's Nice Knock: {fred_packets} packets successfully reached protected ports (SSH 22 / Citadel 504) via @santas-list-nice.")
+        if allow_knock_packets > 0:
+            insights.append(f"🔑 Hinged Allow Knock: {allow_knock_packets} packets successfully reached protected ports (SSH 22 / Citadel 504) via @hinged-list-allow.")
         else:
-            insights.append("🎅 Santa's Nice Knock: No Fred knock traffic observed yet; protected ports remain completely invisible to scanners.")
+            insights.append("🔑 Hinged Allow Knock: No allow-knock traffic observed yet; protected ports remain completely invisible to scanners.")
 
         if cloudflare_packets > 0:
             insights.append(f"☁️ Cloudflare Cloaking: Successfully processed {cloudflare_packets:,} legit web requests. Direct-to-IP probe scanners were dropped by zero-trust policies.")
@@ -259,7 +258,7 @@ class FirewallTelemetry:
             },
             "attack_breakdown": attack_types,
             "service_telemetry": {
-                "fred_knock_packets": fred_packets,
+                "allow_knock_packets": allow_knock_packets,
                 "cloudflare_web_packets": cloudflare_packets,
                 "citadel_mail_packets": mail_packets,
                 "ejabberd_xmpp_packets": categories.get("EJABBERD_XMPP", 0),
@@ -275,7 +274,7 @@ class FirewallTelemetry:
 
         report = [
             "\n📊 ================================================================",
-            "       SANTA FIREWALL COUNTERS & TELEMETRY INSIGHTS (nfsample)",
+            "       HINGED FIREWALL COUNTERS & TELEMETRY INSIGHTS (nfsample)",
             "================================================================",
             f"Threat Level         : {data['threat_assessment']['badge']} {data['threat_assessment']['level']}",
             f"Total Inbound Volume : {data['total_packets_in']:,} packets ({data['total_mb_in']} MB)",
@@ -287,11 +286,11 @@ class FirewallTelemetry:
             f"  - Xmas Fingerprint Scans       : {data['attack_breakdown']['xmas_scans']:,}",
             f"  - NULL Flag Scans              : {data['attack_breakdown']['null_scans']:,}",
             f"  - Invalid State Packets        : {data['attack_breakdown']['invalid_state']:,}",
-            f"  - Santa's Naughty List Jailed  : {data['attack_breakdown']['naughty_list_drops']:,}",
+            f"  - Hinged Deny List Jailed      : {data['attack_breakdown']['deny_list_drops']:,}",
             f"  - Unmatched Port-Scan Drops    : {data['attack_breakdown']['unmatched_probes']:,}",
             "----------------------------------------------------------------",
-            "🚀 [SERVICE & SANTA KNOCK TELEMETRY]",
-            f"  - Fred Nice Knock Packets      : {data['service_telemetry']['fred_knock_packets']:,} (@santas-list-nice)",
+            "🚀 [SERVICE & ALLOW KNOCK TELEMETRY]",
+            f"  - Allow Knock Packets          : {data['service_telemetry']['allow_knock_packets']:,} (@hinged-list-allow)",
             f"  - Cloudflare Web Requests      : {data['service_telemetry']['cloudflare_web_packets']:,} (Cloaked HTTP/HTTPS)",
             f"  - Citadel Mail Traffic         : {data['service_telemetry']['citadel_mail_packets']:,} (Tower 25/143/465/587/993)",
             f"  - Ejabberd XMPP & STUN         : {data['service_telemetry']['ejabberd_xmpp_packets']:,}",

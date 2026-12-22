@@ -1,5 +1,5 @@
 """
-Santa's Little Helper - The Ninite-style Linux Provisioning Engine.
+Hinged Helper - The Ninite-style Linux Provisioning Engine.
 Allows selecting multiple applications, utilities, and configs from a single manifest:
   - Apt package batch installation (unattended non-interactive)
   - Offline .deb scanner and batch installer
@@ -44,7 +44,7 @@ class _FallbackAuditor:
 
     def fetch_installer(self, source: str) -> Dict[str, Any]:
         if source.startswith(("http://", "https://")):
-            req = urllib.request.Request(source, headers={"User-Agent": "SantasHelper-MCP/1.0"})
+            req = urllib.request.Request(source, headers={"User-Agent": "HingedHelper-MCP/1.0"})
             try:
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     return {"success": True, "source": source, "content": resp.read().decode("utf-8", errors="replace")}
@@ -79,10 +79,11 @@ def _default_tmux() -> Any:
 
 def _default_auditor() -> Any:
     try:
-        from santa_security.auditor import InstallerAuditor
+        from hinged_firewall.auditor import InstallerAuditor
         return InstallerAuditor()
     except Exception:
         return _FallbackAuditor()
+
 
 # Curated catalog of packages categorized Ninite-style
 PACKAGE_CATALOG = {
@@ -143,7 +144,7 @@ PACKAGE_CATALOG = {
             "apache2": {
                 "name": "Apache2 Web Server",
                 "apt": "apache2",
-                "desc": "HTTP web server (pre-configured for Santa Rickroll RewriteMap)"
+                "desc": "HTTP web server (pre-configured for Hinged Firewall RewriteMap)"
             },
             "php": {
                 "name": "PHP & Modules",
@@ -160,7 +161,7 @@ PACKAGE_CATALOG = {
 }
 
 
-class SantasHelper:
+class HingedHelper:
     def __init__(self, catalog: Dict[str, Any] = None, tmux: Any = None, auditor: Any = None):
         self.catalog = catalog or PACKAGE_CATALOG
         self.tmux = tmux if tmux is not None else _default_tmux()
@@ -213,11 +214,11 @@ class SantasHelper:
         # 2. Build the bash script lines
         lines = [
             "#!/usr/bin/env bash",
-            "# 🎅 Santa's Little Helper - Unattended Provisioning Script",
-            "# Generated via Santa MCP & Ninite-style Linux Engine",
+            "# 🧰 Hinged Helper - Unattended Provisioning Script",
+            "# Generated via Hinged Helper MCP & Ninite-style Linux Engine",
             "set -euo pipefail",
             "",
-            "echo '🎅 === SANTA PROVISIONING ENGINE STARTING ==='",
+            "echo '🧰 === HINGED PROVISIONING ENGINE STARTING ==='",
             "export DEBIAN_FRONTEND=noninteractive",
             ""
         ]
@@ -270,24 +271,24 @@ class SantasHelper:
                 lines.append(f"curl -fsSL {quoted_url} | bash")
             lines.append("")
 
-        # Post-install recipes (Bob's DB, configs)
+        # Post-install recipes (DB, configs)
         if post_commands:
             lines.append("# --- Post-Installation Configuration & Recipes ---")
             lines.extend(post_commands)
             lines.append("")
 
         lines.extend([
-            "echo '🎅 === ALL PROVISIONING TASKS COMPLETED SUCCESSFULLY! ==='",
+            "echo '🧰 === ALL PROVISIONING TASKS COMPLETED SUCCESSFULLY! ==='",
             "echo 'Your system is now ready.'"
         ])
 
         return "\n".join(lines) + "\n"
 
-    def stage_to_tmux(self, script_content: str, target_pane: str = "santa_workshop:0.0") -> Dict[str, Any]:
+    def stage_to_tmux(self, script_content: str, target_pane: str = "hinged:0.0") -> Dict[str, Any]:
         """
         Saves the generated provisioning script and stages it in a Tmux pane.
         """
-        output_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "santas_little_helper.sh")
+        output_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hinged_helper.sh")
         with open(output_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(script_content)
 

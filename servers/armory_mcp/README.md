@@ -17,8 +17,13 @@ armory-mcp
 python -m armory_mcp.server --transport streamable-http --port 8090
 ```
 
-## Blender Extension
-Install `armory_mcp/dist/armory_mcp-1.3.0.zip` (Blender 4.2+) or `armory_mcp/dist/armory_mcp_legacy-1.3.0.zip` (legacy) inside Blender. See `armory_mcp/extension/README.md` for details.
+## Blender Extension & Armory3D SDK
+- **Auto-install (zero dependencies):** `python3 ../../scripts/install_blender_plugins.py` (add `--download-armory-sdk` to fetch & unzip `Armory2612.zip`, install `armory.py`, and install the matching `armory_mcp` zip automatically).
+- **Manual:**
+  - **Blender `4.2+` / `4.3.2`:** Download [`Armory2612.zip`](https://github.com/armory3d/armory_legacy/releases/download/26.12/Armory2612.zip), **unzip it first**, install `armory.py` inside Blender, and install `armory_mcp/dist/armory_mcp-1.3.0.zip` via **Install from Disk**.
+  - **Blender `3.6 LTS`:** Install Armory3D (`armory3d/armory_legacy`) and `armory_mcp/dist/armory_mcp_legacy-1.3.0.zip`.
+
+See [`armory_mcp/extension/README.md`](armory_mcp/extension/README.md) and the root [`COMPATIBILITY.md`](../../COMPATIBILITY.md) for full compatibility notes, SHA-256 checksums, and headless CLI install commands.
 
 ## Credits & License
 

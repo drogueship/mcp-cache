@@ -1,7 +1,7 @@
 [project]
-name = "santa-security-mcp"
+name = "hinged-firewall-mcp"
 version = "0.2.0"
-description = "Admin firewall config file generator by default (nftables, fail2ban, syslog-ng, Apache RewriteMap) with --no-root safety flag and opt-in live execution"
+description = "Hinged Firewall — Admin firewall config file generator by default (nftables, fail2ban, syslog-ng, Apache RewriteMap) with --no-root safety flag and opt-in live execution"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
@@ -15,19 +15,19 @@ mysql = [
 ]
 
 [project.scripts]
-santa-security-mcp = "santa_security.server:main"
-santa-security = "santa_security.cli:main"
+hinged-firewall-mcp = "hinged_firewall.server:main"
+hinged-firewall = "hinged_firewall.cli:main"
 
 [tool.pytest.ini_options]
 python_files = ["test_*.py"]
-testpaths = ["santa_security/tests"]
+testpaths = ["hinged_firewall/tests"]
 
 [build-system]
 requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["santa_security"]
+packages = ["hinged_firewall"]
 
 [tool.setuptools.package-data]
-santa_security = ["nfsample.conf", "schema.sql"]
+hinged_firewall = ["nfsample.conf", "schema.sql"]

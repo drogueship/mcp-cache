@@ -467,13 +467,18 @@ def get_armory_setup_guide(os_type: str = "windows") -> Dict[str, Any]:
     return {
         "engine": "Armory3D (Kha + Haxe + Iron inside standard Blender)",
         "recommended_sdk_dir": sdk_hint,
+        "recommended_sdk_url": "https://github.com/armory3d/armory_legacy/releases/download/26.12/Armory2612.zip",
+        "helper_archives": {
+            "blender_4_2_plus": "servers/armory_mcp/armory_mcp/dist/armory_mcp-1.3.0.zip",
+            "blender_3_6_lts": "servers/armory_mcp/armory_mcp/dist/armory_mcp_legacy-1.3.0.zip",
+        },
         "steps": [
-            "1) Download the Armory3D SDK (armsdk) from https://armory3d.org or https://github.com/armory3d/armsdk (match your Blender LTS version).",
-            f"2) Extract armsdk to {sdk_hint} (and optionally set ARMORY_SDK_PATH={sdk_hint}).",
-            "3) In Blender: Edit -> Preferences -> Add-ons -> Install from Disk -> select armsdk/armory.py -> enable 'Game Engine: Armory'.",
-            f"4) In Armory Add-on Preferences, set SDK Path to {sdk_hint} and restart Blender.",
+            "1) Download Armory2612.zip from https://github.com/armory3d/armory_legacy/releases/download/26.12/Armory2612.zip (Armory targets Blender LTS 3.6/4.2/4.5; non-LTS 4.3.2 usually works via Install from Disk, with 4.2 LTS as fallback).",
+            f"2) IMPORTANT: Unzip Armory2612.zip to {sdk_hint} FIRST (do not feed the whole SDK zip to Blender). Optionally set ARMORY_SDK_PATH={sdk_hint}/armsdk.",
+            "3) In Blender: Edit -> Preferences -> Add-ons -> Install from Disk -> select armory.py inside the extracted SDK folder -> enable Armory and verify SDK Path.",
+            "4) Also install the armory_mcp helper plugin from servers/armory_mcp/armory_mcp/dist/: armory_mcp-1.3.0.zip (Blender 4.2+ / 4.3.2) or armory_mcp_legacy-1.3.0.zip (Blender 3.6 LTS).",
             "5) Save your .blend file to a dedicated project folder BEFORE running armory_play, armory_build, or armory_publish.",
-            "6) Use Armory MCP tools on port 9877: armory_status, armory_configure_exporter, armory_create_trait, armory_play, armory_publish.",
+            "6) Use Armory MCP tools on port 9877: get_target_info, armory_status, armory_configure_exporter, armory_create_trait, armory_play, armory_publish.",
         ],
         "supported_targets": sorted(ARMORY_TARGETS.keys()),
         "trait_templates": list(HAXE_TRAIT_TEMPLATES),

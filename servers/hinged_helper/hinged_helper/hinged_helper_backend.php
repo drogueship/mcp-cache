@@ -1,13 +1,13 @@
 <?php
 /**
- * Backend catalog and provisioning script generator for Santa's Little Helper.
+ * Backend catalog and provisioning script generator for Hinged Helper.
  */
 
 function bashQuote(string $value): string {
     return "'" . str_replace("'", "'\\''", $value) . "'";
 }
 
-function getSantaCatalog(): array {
+function getHingedCatalog(): array {
     return [
         'system_base' => [
             'title' => '🖥️ Core System Utilities',
@@ -25,7 +25,7 @@ function getSantaCatalog(): array {
         'security_network' => [
             'title' => '🛡️ Security, Firewalls & Jails',
             'items' => [
-                'nftables' => ['name' => 'nftables', 'apt' => 'nftables', 'desc' => 'Next-gen kernel firewall (Santa Jails)', 'default' => true],
+                'nftables' => ['name' => 'nftables', 'apt' => 'nftables', 'desc' => 'Next-gen kernel firewall (Hinged Firewall Jails)', 'default' => true],
                 'fail2ban' => ['name' => 'Fail2ban', 'apt' => 'fail2ban', 'desc' => 'Intrusion prevention daemon', 'default' => false],
                 'ufw' => ['name' => 'UFW', 'apt' => 'ufw', 'desc' => 'Simplified netfilter firewall', 'default' => false],
                 'nmap' => ['name' => 'Nmap', 'apt' => 'nmap', 'desc' => 'Network scanner & port auditer', 'default' => false],
@@ -59,7 +59,7 @@ function getSantaCatalog(): array {
         'web_groupware' => [
             'title' => '🏛️ Web & Groupware',
             'items' => [
-                'apache2' => ['name' => 'Apache2', 'apt' => 'apache2', 'desc' => 'Pre-configured for Santa Rickroll RewriteMap', 'default' => false],
+                'apache2' => ['name' => 'Apache2', 'apt' => 'apache2', 'desc' => 'Pre-configured for Hinged Firewall RewriteMap', 'default' => false],
                 'php' => ['name' => 'PHP & Extensions', 'apt' => 'php php-cli php-fpm php-mysql php-curl php-json php-mbstring', 'desc' => 'Powers our unified MCP Proxy router', 'default' => true],
                 'citadel' => ['name' => 'Citadel Suite', 'apt' => 'citadel-suite', 'desc' => 'Groupware BBS, tasks & GroupDAV calendar', 'default' => false],
             ],
@@ -67,8 +67,8 @@ function getSantaCatalog(): array {
     ];
 }
 
-function generateSantaScript(array $selectedKeys, string $offlineDebDir = '', array $customUrls = []): string {
-    $catalog = getSantaCatalog();
+function generateHingedScript(array $selectedKeys, string $offlineDebDir = '', array $customUrls = []): string {
+    $catalog = getHingedCatalog();
     $aptToInstall = [];
     $customInstalls = [];
     $postInstalls = [];
@@ -95,11 +95,11 @@ function generateSantaScript(array $selectedKeys, string $offlineDebDir = '', ar
 
     $lines = [
         '#!/usr/bin/env bash',
-        "# 🎅 Santa's Little Helper - Unattended Provisioning Script",
-        '# Generated via Santa MCP & Ninite-style Linux Engine',
+        '# 🧰 Hinged Helper - Unattended Provisioning Script',
+        '# Generated via Hinged Helper MCP & Ninite-style Linux Engine',
         'set -euo pipefail',
         '',
-        "echo '🎅 === SANTA PROVISIONING ENGINE STARTING ==='",
+        "echo '🧰 === HINGED PROVISIONING ENGINE STARTING ==='",
         'export DEBIAN_FRONTEND=noninteractive',
         '',
     ];
@@ -151,7 +151,7 @@ function generateSantaScript(array $selectedKeys, string $offlineDebDir = '', ar
         $lines[] = '';
     }
 
-    $lines[] = "echo '🎅 === ALL PROVISIONING COMPLETED SUCCESSFULLY! ==='";
+    $lines[] = "echo '🧰 === ALL PROVISIONING COMPLETED SUCCESSFULLY! ==='";
     $lines[] = "echo 'Your system is now ready.'";
 
     return implode("\n", $lines) . "\n";

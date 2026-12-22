@@ -1,5 +1,5 @@
 """
-Standalone Admin CLI for Santa Security.
+Standalone Admin CLI for Hinged Firewall.
 
 By default, runs in Admin Config File Generator mode (--no-root enabled by default).
 Live firewall execution remains available via explicit opt-in (--allow-root --apply)
@@ -15,25 +15,25 @@ from typing import List, Optional
 
 from . import config
 from .auditor import InstallerAuditor
-from .db import SantaDB
-from .firewall import SantaFirewall
+from .db import HingedDB
+from .firewall import HingedFirewall
 from .log_monitor import LogMonitor
 
 
-def _make_firewall(args: argparse.Namespace) -> SantaFirewall:
-    db = SantaDB(db_path=getattr(args, "db_path", None))
+def _make_firewall(args: argparse.Namespace) -> HingedFirewall:
+    db = HingedDB(db_path=getattr(args, "db_path", None))
     no_root = bool(getattr(args, "no_root", True))
     allow_exec = bool(getattr(args, "apply", False))
     dry_run = not allow_exec
-    return SantaFirewall(db=db, no_root=no_root, dry_run=dry_run, allow_execution=allow_exec)
+    return HingedFirewall(db=db, no_root=no_root, dry_run=dry_run, allow_execution=allow_exec)
 
 
 def cmd_status(args: argparse.Namespace) -> None:
     fw = _make_firewall(args)
     policy = fw.get_execution_policy()
-    naughty = fw.db.get_entries(list_type="naughty")
-    nice = fw.db.get_entries(list_type="nice")
-    pending = [e for e in naughty if e["status"] == "pending"]
+    deny = fw.db.get_entries(list_type="deny")
+    allow = fw.db.get_entries(list_type="allow")
+    pending = [e for e in deny if e["status"] == "pending"]
     out = {
         "mode": policy["mode"],
         "no_root": policy["no_root"],
@@ -41,9 +41,9 @@ def cmd_status(args: argparse.Namespace) -> None:
         "can_execute_live": policy["can_execute_live"],
         "policy_reason": policy["reason"],
         "database": "mysql" if fw.db.use_mysql else f"sqlite ({fw.db.db_path})",
-        "naughty_total": len(naughty),
-        "naughty_pending": len(pending),
-        "nice_total": len(nice),
+        "deny_total": len(deny),
+        "deny_pending": len(pending),
+        "allow_total": len(allow),
     }
     print(json.dumps(out, indent=2))
 
@@ -111,7 +111,7 @@ def cmd_fail2ban_preview(args: argparse.Namespace) -> None:
 
 
 def cmd_syslog_ng(args: argparse.Namespace) -> None:
-    print(SantaFirewall.generate_syslog_ng_nft_config(log_prefix=args.prefix))
+    print(HingedFirewall.generate_syslog_ng_nft_config(log_prefix=args.prefix))
 
 
 def cmd_export_rickroll(args: argparse.Namespace) -> None:
@@ -141,10 +141,10 @@ def cmd_list(args: argparse.Namespace) -> None:
 
 def cmd_propose(args: argparse.Namespace) -> None:
     fw = _make_firewall(args)
-    if args.type == "naughty":
-        res = fw.propose_naughty(args.target, args.reason, notes=args.notes)
+    if args.type == "deny":
+        res = fw.propose_deny(args.target, args.reason, notes=args.notes)
     else:
-        res = fw.propose_nice(args.target, args.reason, notes=args.notes)
+        res = fw.propose_allow(args.target, args.reason, notes=args.notes)
     print(json.dumps(res, indent=2))
 
 
@@ -163,7 +163,7 @@ def cmd_parse_log(args: argparse.Namespace) -> None:
     monitor = LogMonitor(fw.db, fw)
     with open(args.filepath, "r", encoding="utf-8", errors="replace") as fh:
         content = fh.read()
-    res = monitor.process_log_text(content, hostname=args.hostname, auto_propose_naughty=not args.no_propose)
+    res = monitor.process_log_text(content, hostname=args.hostname, auto_propose_deny=not args.no_propose)
     print(json.dumps(res, indent=2))
 
 
@@ -192,9 +192,9 @@ def cmd_audit_installer(args: argparse.Namespace) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="santa-security",
+        prog="hinged-firewall",
         description=(
-            "Santa Security — Admin firewall config file generator by default (--no-root). "
+            "Hinged Firewall — Admin firewall config file generator by default (--no-root). "
             "Generates portable nftables, fail2ban, syslog-ng, and Apache RewriteMap configs, "
             "with explicit opt-in live execution (--allow-root --apply)."
         ),
@@ -225,16 +225,16 @@ def build_parser() -> argparse.ArgumentParser:
     # Primary default command: generate admin config bundle
     p_gen = sub.add_parser("generate", help="Generate complete admin config file bundle (default non-root workflow)")
     p_gen.add_argument("-o", "--output-dir", default=config.DEFAULT_OUTPUT_DIR, help="Directory to write generated config files")
-    p_gen.add_argument("--ports", default="22,504", help="Comma-separated protected ports for Nice list")
+    p_gen.add_argument("--ports", default="22,504", help="Comma-separated protected ports for Allow list")
     p_gen.add_argument("--no-cloudflare", action="store_true", help="Disable Cloudflare origin restriction")
     p_gen.add_argument("--ipv6", action="store_true", help="Enable IPv6 rules and Cloudflare IPv6 ranges")
     p_gen.add_argument("--no-mail", action="store_true", help="Omit mail service rules")
     p_gen.add_argument("--no-ejabberd", action="store_true", help="Omit ejabberd/XMPP service rules")
     p_gen.add_argument("--knock-url", default=None, help="Secret HTTP knock path for pass2ban filter")
-    p_gen.add_argument("--include-pending", action="store_true", help="Include pending naughty entries in rickroll map")
+    p_gen.add_argument("--include-pending", action="store_true", help="Include pending deny entries in rickroll map")
     p_gen.add_argument("--stdout-only", action="store_true", help="Print generated config files to stdout instead of writing files")
 
-    sub.add_parser("status", help="Show active mode, --no-root flag state, and Naughty/Nice list counts")
+    sub.add_parser("status", help="Show active mode, --no-root flag state, and Allow/Deny list counts")
 
     p_nft = sub.add_parser("nft-preview", help="Print generated /etc/nftables.nft ruleset")
     p_nft.add_argument("--ports", default="22,504")
@@ -257,7 +257,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_f2b.add_argument("--knock-url", default=None)
 
     p_sys = sub.add_parser("syslog-ng", help="Print syslog-ng nftables logging config snippet")
-    p_sys.add_argument("--prefix", default="[SANTA-DROP]: ")
+    p_sys.add_argument("--prefix", default="[HINGED-DROP]: ")
 
     p_rick = sub.add_parser("export-rickroll", help="Export Apache RewriteMap rickroll-list.txt")
     p_rick.add_argument("--output", default="rickroll-list.txt")
@@ -267,13 +267,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("--config-path", default="/etc/nftables.nft")
     p_apply.add_argument("--validate-only", action="store_true", help="Only run 'nft -c -f' syntax check")
 
-    p_list = sub.add_parser("list", help="List Naughty/Nice entries")
-    p_list.add_argument("--type", choices=["naughty", "nice"], default=None)
+    p_list = sub.add_parser("list", help="List Allow/Deny entries")
+    p_list.add_argument("--type", choices=["deny", "allow"], default=None)
     p_list.add_argument("--status", choices=["pending", "approved", "rejected"], default=None)
 
     p_prop = sub.add_parser("propose", help="Record an IP/hostname proposal in the paper-trail DB")
     p_prop.add_argument("target")
-    p_prop.add_argument("type", choices=["naughty", "nice"])
+    p_prop.add_argument("type", choices=["deny", "allow"])
     p_prop.add_argument("reason")
     p_prop.add_argument("--notes", default="Added via CLI")
 

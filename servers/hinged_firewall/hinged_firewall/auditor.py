@@ -20,7 +20,7 @@ from typing import Dict, Any, List, Optional
 
 
 class _FallbackTmux:
-    """Minimal tmux/psmux fallback so santa_security stays 100% standalone."""
+    """Minimal tmux/psmux fallback so hinged_firewall stays 100% standalone."""
 
     def send_keys(self, target_pane: str, command: str, press_enter: bool = False) -> Dict[str, Any]:
         mux = shutil.which("tmux") or shutil.which("psmux")
@@ -53,7 +53,7 @@ class InstallerAuditor:
     def fetch_installer(self, source: str) -> Dict[str, Any]:
         """Fetches script content from a URL or reads from a local file path."""
         if source.startswith("http://") or source.startswith("https://"):
-            req = urllib.request.Request(source, headers={"User-Agent": "Santa-Security-Auditor/1.0"})
+            req = urllib.request.Request(source, headers={"User-Agent": "Hinged-Firewall-Auditor/1.0"})
             try:
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     content = resp.read().decode("utf-8", errors="replace")
@@ -157,7 +157,7 @@ class InstallerAuditor:
 
         return snapshot_dir
 
-    def stage_to_tmux(self, content: str, target_pane: str = "santa_workshop:0.0") -> Dict[str, Any]:
+    def stage_to_tmux(self, content: str, target_pane: str = "hinged:0.0") -> Dict[str, Any]:
         """
         Stages the installer script for step-by-step review in a tmux pane.
         Instead of piping to sh, drops a local reviewed script with an interactive prompt.

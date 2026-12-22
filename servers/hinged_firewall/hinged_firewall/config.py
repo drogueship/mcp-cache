@@ -1,11 +1,11 @@
 """
-Standalone configuration for Santa Security.
+Standalone configuration for Hinged Firewall.
 
 Default posture:
   - Admin Config File Generator mode (no root required, no live firewall changes).
-  - Live execution remains available as an explicit opt-in (SANTA_ALLOW_EXECUTION=True,
-    SANTA_DRY_RUN=False, SANTA_NO_ROOT=False on a Linux host with nft/fail2ban).
-  - The no-root flag (SANTA_NO_ROOT / --no-root) defaults to True and acts as a hard
+  - Live execution remains available as an explicit opt-in (HINGED_ALLOW_EXECUTION=True,
+    HINGED_DRY_RUN=False, HINGED_NO_ROOT=False on a Linux host with nft/fail2ban).
+  - The no-root flag (HINGED_NO_ROOT / --no-root) defaults to True and acts as a hard
     guard against privileged system mutations whenever enabled.
 """
 
@@ -22,36 +22,36 @@ def _env_bool(name: str, default: bool) -> bool:
 
 # --- Mode & Safety Flags ---
 # Default: config_generator (generates portable nftables/fail2ban/syslog-ng/apache configs for admins)
-SANTA_MODE = os.getenv("SANTA_MODE", "config_generator").strip().lower() or "config_generator"
+HINGED_MODE = os.getenv("HINGED_MODE", "config_generator").strip().lower() or "config_generator"
 
 # Preserved --no-root safety flag (default True: never invoke root-requiring firewall commands)
-NO_ROOT = _env_bool("SANTA_NO_ROOT", True)
+NO_ROOT = _env_bool("HINGED_NO_ROOT", True)
 
 # Preserved DRY_RUN paper-trail flag (default True: document/generate only, never mutate live rules)
-DRY_RUN = _env_bool("SANTA_DRY_RUN", True)
+DRY_RUN = _env_bool("HINGED_DRY_RUN", True)
 
 # Explicit opt-in required to execute live nft/fail2ban system commands
-ALLOW_EXECUTION = _env_bool("SANTA_ALLOW_EXECUTION", False)
+ALLOW_EXECUTION = _env_bool("HINGED_ALLOW_EXECUTION", False)
 
 # Default directory when writing generated admin config bundles
-DEFAULT_OUTPUT_DIR = os.getenv("SANTA_OUTPUT_DIR", os.path.join(os.getcwd(), "santa_configs"))
+DEFAULT_OUTPUT_DIR = os.getenv("HINGED_OUTPUT_DIR", os.path.join(os.getcwd(), "hinged_configs"))
 
 # --- Database Configuration ---
 # Supports MySQL with automatic fallback to local SQLite for zero-config operation.
-USE_MYSQL = _env_bool("SANTA_USE_MYSQL", False)
+USE_MYSQL = _env_bool("HINGED_USE_MYSQL", False)
 MYSQL_HOST = os.getenv("MYSQL_HOST", "127.0.0.1")
 MYSQL_PORT = int(os.getenv("MYSQL_PORT", "3306"))
-MYSQL_USER = os.getenv("MYSQL_USER", "santa")
+MYSQL_USER = os.getenv("MYSQL_USER", "hinged")
 MYSQL_PASSWORD = os.getenv("MYSQL_PASSWORD", "")
-MYSQL_DB = os.getenv("MYSQL_DB", "santa_security")
+MYSQL_DB = os.getenv("MYSQL_DB", "hinged_firewall")
 
-# Pass2ban HTTP secret knock path (set SANTA_KNOCK_PATH in environment for production)
-SANTA_KNOCK_PATH = os.getenv("SANTA_KNOCK_PATH", "/secret-knock/")
+# Pass2ban HTTP secret knock path (set HINGED_KNOCK_PATH in environment for production)
+HINGED_KNOCK_PATH = os.getenv("HINGED_KNOCK_PATH", "/secret-knock/")
 
 # SQLite fallback path
 SQLITE_DB_PATH = os.getenv(
-    "SANTA_DB_PATH",
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "santa.db"),
+    "HINGED_DB_PATH",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "hinged.db"),
 )
 
 
@@ -66,10 +66,10 @@ def resolve_execution_policy(
 
     Live system execution is ONLY permitted when ALL of the following hold:
       1. Host is POSIX/Linux (not Windows)
-      2. no_root is False (--allow-root / SANTA_NO_ROOT=False)
-      3. dry_run is False (SANTA_DRY_RUN=False)
-      4. allow_execution is True (SANTA_ALLOW_EXECUTION=True or --apply)
-    Otherwise Santa Security operates as a non-root admin config file generator.
+      2. no_root is False (--allow-root / HINGED_NO_ROOT=False)
+      3. dry_run is False (HINGED_DRY_RUN=False)
+      4. allow_execution is True (HINGED_ALLOW_EXECUTION=True or --apply)
+    Otherwise Hinged Firewall operates as a non-root admin config file generator.
     """
     eff_no_root = NO_ROOT if no_root is None else bool(no_root)
     eff_dry_run = DRY_RUN if dry_run is None else bool(dry_run)
@@ -92,7 +92,7 @@ def resolve_execution_policy(
             "dry_run": eff_dry_run,
             "allow_execution": eff_allow,
             "can_execute_live": False,
-            "reason": "Blocked by --no-root flag (SANTA_NO_ROOT=True): running in admin config file generator mode.",
+            "reason": "Blocked by --no-root flag (HINGED_NO_ROOT=True): running in admin config file generator mode.",
         }
     if eff_dry_run or not eff_allow:
         return {
@@ -101,7 +101,7 @@ def resolve_execution_policy(
             "dry_run": eff_dry_run,
             "allow_execution": eff_allow,
             "can_execute_live": False,
-            "reason": "Default admin config file generator mode (set SANTA_DRY_RUN=False and SANTA_ALLOW_EXECUTION=True or pass --apply --allow-root to execute live).",
+            "reason": "Default admin config file generator mode (set HINGED_DRY_RUN=False and HINGED_ALLOW_EXECUTION=True or pass --apply --allow-root to execute live).",
         }
     return {
         "mode": "live",

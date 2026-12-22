@@ -1,16 +1,16 @@
 """
-Standalone MCP Server for Santa Security.
+Standalone MCP Server for Hinged Firewall.
 
 Default posture:
   - Admin Config File Generator mode (no root required, no live firewall changes).
   - Generates portable nftables, fail2ban, syslog-ng, and Apache RewriteMap configs.
-  - Preserves opt-in live execution (santa_apply_nft_ruleset / santa_apply_fail2ban)
-    and the --no-root safety flag (SANTA_NO_ROOT=True by default).
+  - Preserves opt-in live execution (hinged_apply_nft_ruleset / hinged_apply_fail2ban)
+    and the --no-root safety flag (HINGED_NO_ROOT=True by default).
   - Automatically falls back to pure-stdlib JSON-RPC 2.0 over stdio if `mcp` is not installed.
 
 Run:
-  - stdio (default):   santa-security-mcp  (or: python -m santa_security.server)
-  - streamable-http:   santa-security-mcp --transport streamable-http --port 8093
+  - stdio (default):   hinged-firewall-mcp  (or: python -m hinged_firewall.server)
+  - streamable-http:   hinged-firewall-mcp --transport streamable-http --port 8093
 """
 
 from __future__ import annotations
@@ -23,16 +23,16 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import config
 from .auditor import InstallerAuditor
-from .db import SantaDB
-from .firewall import SantaFirewall
+from .db import HingedDB
+from .firewall import HingedFirewall
 from .log_monitor import LogMonitor
 
 SERVER_INSTRUCTIONS = (
-    "Santa Security defaults to Admin Config File Generator mode (no root required). "
-    "Use santa_generate_config_bundle, santa_generate_nft_ruleset, santa_generate_fail2ban, "
-    "santa_generate_nft_atomic, santa_generate_nft_snippet, santa_generate_syslog_ng, and "
-    "santa_generate_rickroll_map to produce portable configuration files for human admins. "
-    "Live execution tools (santa_apply_nft_ruleset, santa_apply_fail2ban) stay in safe preview "
+    "Hinged Firewall defaults to Admin Config File Generator mode (no root required). "
+    "Use hinged_generate_config_bundle, hinged_generate_nft_ruleset, hinged_generate_fail2ban, "
+    "hinged_generate_nft_atomic, hinged_generate_nft_snippet, hinged_generate_syslog_ng, and "
+    "hinged_generate_rickroll_map to produce portable configuration files for human admins. "
+    "Live execution tools (hinged_apply_nft_ruleset, hinged_apply_fail2ban) stay in safe preview "
     "mode unless explicitly opted in with no_root=False, dry_run=False, and allow_execution=True on Linux."
 )
 
@@ -68,8 +68,8 @@ def build_tool_registry(
     allow_execution: Optional[bool] = None,
     db_path: Optional[str] = None,
 ) -> List[Tuple[str, str, Callable[..., str]]]:
-    db = SantaDB(db_path=db_path)
-    fw = SantaFirewall(
+    db = HingedDB(db_path=db_path)
+    fw = HingedFirewall(
         db=db,
         no_root=no_root,
         dry_run=dry_run,
@@ -78,12 +78,12 @@ def build_tool_registry(
     monitor = LogMonitor(db, fw)
     auditor = InstallerAuditor()
 
-    def santa_status() -> str:
-        """Return Santa Security's active mode (config_generator by default), no_root/dry_run flags, and list counts."""
+    def hinged_status() -> str:
+        """Return Hinged Firewall's active mode (config_generator by default), no_root/dry_run flags, and allow/deny list counts."""
         policy = fw.get_execution_policy()
-        naughty = db.get_entries(list_type="naughty")
-        nice = db.get_entries(list_type="nice")
-        pending = [e for e in naughty if e["status"] == "pending"]
+        deny = db.get_entries(list_type="deny")
+        allow = db.get_entries(list_type="allow")
+        pending = [e for e in deny if e["status"] == "pending"]
         return json.dumps(
             {
                 "mode": policy["mode"],
@@ -93,14 +93,14 @@ def build_tool_registry(
                 "can_execute_live": policy["can_execute_live"],
                 "policy_reason": policy["reason"],
                 "database": "mysql" if db.use_mysql else f"sqlite ({db.db_path})",
-                "naughty_total": len(naughty),
-                "naughty_pending": len(pending),
-                "nice_total": len(nice),
+                "deny_total": len(deny),
+                "deny_pending": len(pending),
+                "allow_total": len(allow),
             },
             indent=2,
         )
 
-    def santa_generate_config_bundle(
+    def hinged_generate_config_bundle(
         output_dir: str = "",
         protected_ports: str = "22,504",
         enable_cloudflare: bool = True,
@@ -127,7 +127,7 @@ def build_tool_registry(
         )
         return json.dumps(res, indent=2)
 
-    def santa_generate_nft_ruleset(
+    def hinged_generate_nft_ruleset(
         protected_ports: str = "22,504",
         enable_cloudflare: bool = True,
         enable_ipv6: bool = False,
@@ -144,11 +144,11 @@ def build_tool_registry(
             include_ejabberd=include_ejabberd,
         )
 
-    def santa_generate_nft_atomic(config_path: str = "/etc/nftables.nft") -> str:
+    def hinged_generate_nft_atomic(config_path: str = "/etc/nftables.nft") -> str:
         """Generate an atomic nftables syntax-check & reload shell script (nft -c -f && nft -f)."""
         return fw.generate_nft_atomic_script(config_path=config_path)
 
-    def santa_generate_nft_snippet(
+    def hinged_generate_nft_snippet(
         service_name: str,
         ports: str,
         protocol: str = "tcp",
@@ -158,28 +158,28 @@ def build_tool_registry(
         port_list = [int(p.strip()) for p in ports.split(",") if p.strip()]
         return fw.generate_nft_modular_snippet(service_name, port_list, protocol=protocol, chain=chain)
 
-    def santa_generate_fail2ban(protected_ports: str = "22,504", knock_url: str = "") -> str:
-        """Generate Gentoo-compliant fail2ban jail (/etc/fail2ban/jail.d/santa.local) and pass2ban filter (/etc/fail2ban/filter.d/santas-nice.conf)."""
+    def hinged_generate_fail2ban(protected_ports: str = "22,504", knock_url: str = "") -> str:
+        """Generate Gentoo-compliant fail2ban jail (/etc/fail2ban/jail.d/hinged.local) and pass2ban filter (/etc/fail2ban/filter.d/hinged-allow.conf)."""
         return json.dumps(
             {
-                "jail_path": "/etc/fail2ban/jail.d/santa.local",
+                "jail_path": "/etc/fail2ban/jail.d/hinged.local",
                 "jail_content": fw.generate_fail2ban_jail(protected_ports=protected_ports),
-                "filter_path": "/etc/fail2ban/filter.d/santas-nice.conf",
+                "filter_path": "/etc/fail2ban/filter.d/hinged-allow.conf",
                 "filter_content": fw.generate_fail2ban_filter(knock_url=knock_url or None),
                 "client_commands": fw.generate_fail2ban_client_commands(),
             },
             indent=2,
         )
 
-    def santa_generate_syslog_ng(log_prefix: str = "[SANTA-DROP]: ") -> str:
+    def hinged_generate_syslog_ng(log_prefix: str = "[HINGED-DROP]: ") -> str:
         """Generate a syslog-ng config snippet for routing nftables logs."""
         return fw.generate_syslog_ng_nft_config(log_prefix=log_prefix)
 
-    def santa_generate_rickroll_map(include_pending: bool = False) -> str:
+    def hinged_generate_rickroll_map(include_pending: bool = False) -> str:
         """Generate an Apache RewriteMap (/etc/apache2/rickroll-list.txt) for non-root Layer 7 deflection."""
         return fw.generate_apache_rickroll_map(include_pending=include_pending)
 
-    def santa_apply_nft_ruleset(
+    def hinged_apply_nft_ruleset(
         config_path: str = "/etc/nftables.nft",
         validate_only: bool = True,
         no_root: bool = True,
@@ -195,7 +195,7 @@ def build_tool_registry(
         )
         return json.dumps(res, indent=2)
 
-    def santa_apply_fail2ban(
+    def hinged_apply_fail2ban(
         jail: str = "sshd",
         action: str = "status",
         target: str = "",
@@ -213,34 +213,37 @@ def build_tool_registry(
         )
         return json.dumps(res, indent=2)
 
-    def santa_propose(target: str, list_type: str, reason: str, notes: str = "") -> str:
-        """Record a target IP or hostname onto Santa's Naughty or Nice paper-trail list (used when generating configs)."""
-        if list_type.lower() == "nice":
-            res = fw.propose_nice(target, reason, notes=notes)
+    def hinged_propose(target: str, list_type: str, reason: str, notes: str = "") -> str:
+        """Record a target IP or hostname onto Hinged Firewall's Allow or Deny paper-trail list (used when generating configs)."""
+        lt = list_type.strip().lower()
+        if lt == "allow":
+            res = fw.propose_allow(target, reason, notes=notes)
+        elif lt == "deny":
+            res = fw.propose_deny(target, reason, notes=notes)
         else:
-            res = fw.propose_naughty(target, reason, notes=notes)
+            res = {"success": False, "error": f"Invalid list_type '{list_type}'. Must be 'allow' or 'deny'."}
         return json.dumps(res, indent=2)
 
-    def santa_authorize(entry_id: int, decision: str, reviewer: str = "human_operator") -> str:
-        """Approve or reject a pending Naughty/Nice paper-trail entry ('approved' or 'rejected')."""
+    def hinged_authorize(entry_id: int, decision: str, reviewer: str = "human_operator") -> str:
+        """Approve or reject a pending Allow/Deny paper-trail entry ('approved' or 'rejected')."""
         return json.dumps(fw.authorize_decision(entry_id, decision, reviewer=reviewer), indent=2)
 
-    def santa_list_entries(list_type: str = "", status: str = "") -> str:
-        """List Naughty and/or Nice entries recorded in Santa's paper-trail database."""
+    def hinged_list_entries(list_type: str = "", status: str = "") -> str:
+        """List Allow and/or Deny entries recorded in Hinged Firewall's paper-trail database."""
         return json.dumps(db.get_entries(list_type=list_type or None, status=status or None), indent=2)
 
-    def santa_audit_trail(limit: int = 30) -> str:
+    def hinged_audit_trail(limit: int = 30) -> str:
         """Inspect recent audit paper-trail events."""
         return json.dumps(db.get_audit_trail(limit=limit), indent=2)
 
-    def santa_inspect_counters(raw_nft_text: str = "") -> str:
+    def hinged_inspect_counters(raw_nft_text: str = "") -> str:
         """Inspect nftables packet/byte counters and return attack defense telemetry insights."""
         return fw.get_telemetry_report(raw_nft_text=raw_nft_text or None)
 
-    def santa_parse_log(log_text: str, hostname: str = "server", auto_propose: bool = True) -> str:
+    def hinged_parse_log(log_text: str, hostname: str = "server", auto_propose: bool = True) -> str:
         """Parse auth/fail2ban/web log text to extract hostile probes or secret knocks."""
         return json.dumps(
-            monitor.process_log_text(log_text, hostname=hostname, auto_propose_naughty=auto_propose),
+            monitor.process_log_text(log_text, hostname=hostname, auto_propose_deny=auto_propose),
             indent=2,
         )
 
@@ -254,22 +257,22 @@ def build_tool_registry(
         return json.dumps({"source": source, "snapshot_dir": snapshot, "analysis": analysis}, indent=2)
 
     fns = [
-        santa_status,
-        santa_generate_config_bundle,
-        santa_generate_nft_ruleset,
-        santa_generate_nft_atomic,
-        santa_generate_nft_snippet,
-        santa_generate_fail2ban,
-        santa_generate_syslog_ng,
-        santa_generate_rickroll_map,
-        santa_apply_nft_ruleset,
-        santa_apply_fail2ban,
-        santa_propose,
-        santa_authorize,
-        santa_list_entries,
-        santa_audit_trail,
-        santa_inspect_counters,
-        santa_parse_log,
+        hinged_status,
+        hinged_generate_config_bundle,
+        hinged_generate_nft_ruleset,
+        hinged_generate_nft_atomic,
+        hinged_generate_nft_snippet,
+        hinged_generate_fail2ban,
+        hinged_generate_syslog_ng,
+        hinged_generate_rickroll_map,
+        hinged_apply_nft_ruleset,
+        hinged_apply_fail2ban,
+        hinged_propose,
+        hinged_authorize,
+        hinged_list_entries,
+        hinged_audit_trail,
+        hinged_inspect_counters,
+        hinged_parse_log,
         installer_audit,
     ]
     return [(fn.__name__, (fn.__doc__ or "").strip(), fn) for fn in fns]
@@ -297,7 +300,7 @@ class StdioMCPFallbackServer:
                 "result": {
                     "protocolVersion": "2025-03-26",
                     "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "SantaSecurityMCP", "version": "0.2.0"},
+                    "serverInfo": {"name": "HingedFirewallMCP", "version": "0.2.0"},
                     "instructions": SERVER_INSTRUCTIONS,
                 },
             }
@@ -360,7 +363,7 @@ def create_server(
 ):
     from mcp.server.fastmcp import FastMCP
 
-    mcp = FastMCP("SantaSecurityMCP", instructions=SERVER_INSTRUCTIONS)
+    mcp = FastMCP("HingedFirewallMCP", instructions=SERVER_INSTRUCTIONS)
     for _name, _doc, fn in build_tool_registry(
         no_root=no_root,
         dry_run=dry_run,
@@ -373,7 +376,7 @@ def create_server(
 
 def main(argv: Optional[List[str]] = None) -> None:
     parser = argparse.ArgumentParser(
-        description="Santa Security standalone MCP server (Admin Config File Generator by default)"
+        description="Hinged Firewall standalone MCP server (Admin Config File Generator by default)"
     )
     parser.add_argument("--transport", choices=["stdio", "streamable-http"], default="stdio")
     parser.add_argument("--host", default="127.0.0.1")

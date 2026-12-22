@@ -1,15 +1,15 @@
 <?php
 /**
- * 🎅 Santa's Little Helper - Ninite for Linux & Elves Web Interface
+ * 🧰 Hinged Helper - Ninite-Style Linux Provisioner Web Interface
  * Single-page multi-app installer and provisioning dashboard.
  *
  * Run with:
- *   php -S 127.0.0.1:8080 santas_helper/santas_helper.php
+ *   php -S 127.0.0.1:8080 hinged_helper/hinged_helper.php
  */
 
-require_once __DIR__ . '/santas_helper_backend.php';
+require_once __DIR__ . '/hinged_helper_backend.php';
 
-$catalog = getSantaCatalog();
+$catalog = getHingedCatalog();
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 
 $selected = [];
@@ -28,9 +28,9 @@ if ($isPost) {
 
 $offlineDebDir = trim((string)($_POST['deb_dir'] ?? ''));
 $customUrlsRaw = trim((string)($_POST['custom_urls'] ?? ''));
-$targetPane = trim((string)($_POST['tmux_target'] ?? 'santa_workshop:0.0'));
+$targetPane = trim((string)($_POST['tmux_target'] ?? 'hinged:0.0'));
 if ($targetPane === '') {
-    $targetPane = 'santa_workshop:0.0';
+    $targetPane = 'hinged:0.0';
 }
 
 $message = '';
@@ -40,10 +40,10 @@ $generatedScript = '';
 // Handle Form Submission
 if ($isPost) {
     $customUrls = array_values(array_filter(array_map('trim', explode("\n", $customUrlsRaw))));
-    $generatedScript = generateSantaScript($selected, $offlineDebDir, $customUrls);
+    $generatedScript = generateHingedScript($selected, $offlineDebDir, $customUrls);
 
     if (isset($_POST['action_stage_tmux'])) {
-        $scriptPath = __DIR__ . '/santas_little_helper.sh';
+        $scriptPath = __DIR__ . '/hinged_helper.sh';
         file_put_contents($scriptPath, $generatedScript);
 
         $pythonBin = PHP_OS_FAMILY === 'Windows' ? 'python' : 'python3';
@@ -63,7 +63,7 @@ if ($isPost) {
 
         if ($exitCode === 0 && is_array($decoded) && !empty($decoded['success'])) {
             $safePane = htmlspecialchars($targetPane, ENT_QUOTES, 'UTF-8');
-            $message = "🎅 Staged script into Tmux pane <code>$safePane</code>! Switch to your tmux window to review and say 'do it!'";
+            $message = "🧰 Staged script into Tmux pane <code>$safePane</code>! Switch to your tmux window to review and run it.";
         } else {
             $isError = true;
             $errDetail = htmlspecialchars($rawOut !== '' ? $rawOut : "exit code $exitCode", ENT_QUOTES, 'UTF-8');
@@ -71,7 +71,7 @@ if ($isPost) {
         }
     } elseif (isset($_POST['action_download'])) {
         header('Content-Type: application/x-sh');
-        header('Content-Disposition: attachment; filename="santas_little_helper.sh"');
+        header('Content-Disposition: attachment; filename="hinged_helper.sh"');
         echo $generatedScript;
         exit;
     }
@@ -81,7 +81,7 @@ if ($isPost) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>🎅 Santa's Little Helper - Ninite for Linux &amp; Elves</title>
+    <title>🧰 Hinged Helper - Ninite-Style Linux Provisioner</title>
     <style>
         :root {
             --bg: #0d1117;
@@ -89,7 +89,7 @@ if ($isPost) {
             --border: #30363d;
             --accent: #2ea043;
             --accent-hover: #3fb950;
-            --santa-red: #da3633;
+            --hinged-red: #da3633;
             --text: #c9d1d9;
             --text-heading: #f0f6fc;
         }
@@ -220,7 +220,7 @@ if ($isPost) {
         }
         .alert-error {
             background-color: rgba(218, 54, 51, 0.15);
-            border-color: var(--santa-red);
+            border-color: var(--hinged-red);
             color: #ff7b72;
         }
         .code-preview {
@@ -239,8 +239,8 @@ if ($isPost) {
 <body>
 <div class="container">
     <div class="header">
-        <h1>🎅 Santa's Little Helper</h1>
-        <p>The Ninite for Linux &amp; Elves — Pick your packages, offline DEBs &amp; Oh-My-Bash, then stage to Tmux or download!</p>
+        <h1>🧰 Hinged Helper</h1>
+        <p>Ninite-Style Linux Provisioner — Pick your packages, offline DEBs &amp; Oh-My-Bash, then stage to Tmux or download!</p>
     </div>
 
     <?php if ($message !== ''): ?>
@@ -279,7 +279,7 @@ if ($isPost) {
 
         <!-- Actions -->
         <div class="actions-bar">
-            <button type="submit" name="action_preview" class="btn">🔍 Preview Santa's Script</button>
+            <button type="submit" name="action_preview" class="btn">🔍 Preview Hinged Script</button>
             <button type="submit" name="action_stage_tmux" class="btn btn-tmux">🚀 Stage to Tmux Tab</button>
             <input type="text" name="tmux_target" value="<?= htmlspecialchars($targetPane, ENT_QUOTES, 'UTF-8') ?>" style="padding: 10px; border-radius: 6px; background:#161b22; border:1px solid #30363d; color:#c9d1d9; width: 180px;" title="Tmux Target Pane">
             <button type="submit" name="action_download" class="btn btn-download">💾 Download setup.sh</button>

@@ -1,14 +1,14 @@
 """
-Santa Firewall Manager (Admin Config File Generator + Opt-In Fail2ban & Nftables Engine).
+Hinged Firewall Manager (Admin Config File Generator + Opt-In Fail2ban & Nftables Engine).
 
 Default behavior:
   - Runs as an Admin Config File Generator (NO ROOT required, zero live firewall changes).
   - Generates portable Gentoo-compliant nftables rulesets, atomic reload scripts,
-    fail2ban jails & pass2ban nice-knock filters, syslog-ng rules, and Apache
+    fail2ban jails & pass2ban allow-knock filters, syslog-ng rules, and Apache
     RewriteMap blocklists for human admins to review and deploy.
   - Maintains a paper trail in SQLite (or MySQL).
   - Preserves opt-in live execution (apply_nft_ruleset / apply_fail2ban_command)
-    and the --no-root safety flag (SANTA_NO_ROOT=True by default).
+    and the --no-root safety flag (HINGED_NO_ROOT=True by default).
 """
 import re
 import os
@@ -17,28 +17,29 @@ import shutil
 import subprocess
 from typing import Dict, Any, List, Optional
 from . import config
-from .db import SantaDB
+from .db import HingedDB
 
 
-class SantaFirewall:
+class HingedFirewall:
     def __init__(
         self,
-        db: Optional[SantaDB] = None,
+        db: Optional[HingedDB] = None,
         table_name: str = "filter",
         chain_name: str = "input",
-        nice_set: str = "santas-list-nice",
+        allow_set: str = "hinged-list-allow",
+        deny_set: str = "hinged-list-deny",
         no_root: Optional[bool] = None,
         dry_run: Optional[bool] = None,
         allow_execution: Optional[bool] = None,
     ):
-        self.db = db or SantaDB()
+        self.db = db or HingedDB()
         self.no_root = config.NO_ROOT if no_root is None else bool(no_root)
         self.dry_run = config.DRY_RUN if dry_run is None else bool(dry_run)
         self.allow_execution = config.ALLOW_EXECUTION if allow_execution is None else bool(allow_execution)
         self.table_name = table_name
         self.chain_name = chain_name
-        self.nice_set = nice_set
-        self.naughty_set = "naughty_ips"
+        self.allow_set = allow_set
+        self.deny_set = deny_set
 
     def get_execution_policy(
         self,
@@ -61,12 +62,12 @@ class SantaFirewall:
             ipaddress.ip_address(ip_or_host)
             return True
         except ValueError:
-            hostname_regex = r"^(([a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9\-]*[a-zA-Z0-9])\.)*([A-Za-z0-9]|[A-Za-z0-9][a-zA-Z0-9\-]*[A-Za-z0-9])$"
+            hostname_regex = r"^(([a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9\-]*[a-zA-Z0-9])\.)*([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9\-]*[A-Za-z0-9])$"
             return bool(re.match(hostname_regex, ip_or_host))
 
-    def propose_naughty(self, ip_or_host: str, reason: str, notes: str = "") -> Dict[str, Any]:
+    def propose_deny(self, ip_or_host: str, reason: str, notes: str = "") -> Dict[str, Any]:
         """
-        Santa's Naughty List (Ban/Block candidate).
+        Hinged Deny List (Ban/Block candidate).
         Logged to DB, pending manual authorization.
         """
         if not self._validate_target(ip_or_host):
@@ -74,51 +75,51 @@ class SantaFirewall:
 
         entry_id = self.db.add_entry(
             ip_or_host=ip_or_host,
-            list_type="naughty",
+            list_type="deny",
             reason=reason,
             status="pending",
             notes=notes
         )
 
-        simulated_rule = f"add element inet {self.table_name} naughty_ips {{ {ip_or_host} }}"
+        simulated_rule = f"add element inet {self.table_name} {self.deny_set} {{ {ip_or_host} }}"
         self.db.log_nft_rule(self.table_name, self.chain_name, simulated_rule, "simulate_add")
 
         return {
             "success": True,
             "entry_id": entry_id,
             "target": ip_or_host,
-            "list": "naughty",
+            "list": "deny",
             "status": "pending_manual_authorization",
             "simulated_rule": simulated_rule,
             "message": "Recorded to paper trail (DB). Awaiting manual authorization (no root used)."
         }
 
-    def propose_nice(self, ip_or_host: str, reason: str, notes: str = "") -> Dict[str, Any]:
+    def propose_allow(self, ip_or_host: str, reason: str, notes: str = "") -> Dict[str, Any]:
         """
-        Santa's Nice List (Whitelist candidate).
+        Hinged Allow List (Allowlist candidate).
         """
         if not self._validate_target(ip_or_host):
             return {"success": False, "error": f"Invalid IP address or hostname: '{ip_or_host}'"}
 
         entry_id = self.db.add_entry(
             ip_or_host=ip_or_host,
-            list_type="nice",
+            list_type="allow",
             reason=reason,
             status="approved",
             notes=notes
         )
 
-        simulated_rule = f"add element inet {self.table_name} {self.nice_set} {{ {ip_or_host} }}"
+        simulated_rule = f"add element inet {self.table_name} {self.allow_set} {{ {ip_or_host} }}"
         self.db.log_nft_rule(self.table_name, self.chain_name, simulated_rule, "simulate_add")
 
         return {
             "success": True,
             "entry_id": entry_id,
             "target": ip_or_host,
-            "list": "nice",
+            "list": "allow",
             "status": "approved",
             "simulated_rule": simulated_rule,
-            "message": "Added to Nice list whitelist paper trail."
+            "message": "Added to Allow list paper trail."
         }
 
     def authorize_decision(self, entry_id: int, decision: str, reviewer: str = "human_operator") -> Dict[str, Any]:
@@ -144,15 +145,15 @@ class SantaFirewall:
     # -------------------------------------------------------------
     def generate_fail2ban_filter(self, knock_url: str = None) -> str:
         """
-        Generates /etc/fail2ban/filter.d/santas-nice.conf
-        Implements Santa's Pass2ban Reverse-Fail2ban filter.
+        Generates /etc/fail2ban/filter.d/hinged-allow.conf
+        Implements Hinged Firewall's Pass2ban Reverse-Fail2ban filter.
         Spots secret HTTP 200 knocks to unlock protected ports.
         """
-        effective_knock = knock_url or getattr(config, "SANTA_KNOCK_PATH", "/secret-knock/")
+        effective_knock = knock_url or getattr(config, "HINGED_KNOCK_PATH", "/secret-knock/")
         escaped_knock = re.escape(effective_knock)
-        return f"""# /etc/fail2ban/filter.d/santas-nice.conf
-# Santa Security Pass2ban Filter (Generated from Gentoo Fail2ban Spec)
-# Matches successful secret port-knocks to whitelist authorized administrators
+        return f"""# /etc/fail2ban/filter.d/hinged-allow.conf
+# Hinged Firewall Pass2ban Filter (Generated from Gentoo Fail2ban Spec)
+# Matches successful secret port-knocks to allowlist authorized administrators
 
 [Definition]
 failregex = ^<HOST> - .* "(GET|POST) {escaped_knock} HTTP/.*" 200 .*
@@ -161,11 +162,11 @@ ignoreregex =
 
     def generate_fail2ban_jail(self, protected_ports: str = "22,504") -> str:
         """
-        Generates /etc/fail2ban/jail.d/santa.local
+        Generates /etc/fail2ban/jail.d/hinged.local
         Implements modular jail drop-in following Gentoo configuration hierarchy.
         """
-        return f"""# /etc/fail2ban/jail.d/santa.local
-# Modular Jail snippet for Santa Security
+        return f"""# /etc/fail2ban/jail.d/hinged.local
+# Modular Jail snippet for Hinged Firewall
 # Reference: wiki.gentoo.org/wiki/Fail2ban
 
 [DEFAULT]
@@ -176,13 +177,13 @@ maxretry = 5
 banaction = nftables-multiport
 backend  = auto
 
-[santas-nice-knock]
+[hinged-allow-knock]
 enabled  = true
 port     = {protected_ports}
-filter   = santas-nice
+filter   = hinged-allow
 logpath  = /var/log/apache2/access.log
 maxretry = 1
-action   = nftables-multiport[name=SantaNice, port="{protected_ports}", protocol=tcp]
+action   = nftables-multiport[name=HingedAllow, port="{protected_ports}", protocol=tcp]
 
 [sshd]
 enabled  = true
@@ -196,15 +197,15 @@ maxretry = 3
         Generates dynamic fail2ban-client command strings for manual management
         without restarting the daemon.
         """
-        naughty = self.db.get_entries(list_type="naughty", status="approved")
-        nice = self.db.get_entries(list_type="nice", status="approved")
+        deny = self.db.get_entries(list_type="deny", status="approved")
+        allow = self.db.get_entries(list_type="allow", status="approved")
 
-        ban_cmds = [f"fail2ban-client set sshd banip {e['ip_or_host']}" for e in naughty]
-        unban_cmds = [f"fail2ban-client set sshd unbanip {e['ip_or_host']}" for e in nice]
+        ban_cmds = [f"fail2ban-client set sshd banip {e['ip_or_host']}" for e in deny]
+        unban_cmds = [f"fail2ban-client set sshd unbanip {e['ip_or_host']}" for e in allow]
         status_cmds = [
             "fail2ban-client status",
             "fail2ban-client status sshd",
-            "fail2ban-client status santas-nice-knock"
+            "fail2ban-client status hinged-allow-knock"
         ]
 
         return {
@@ -214,7 +215,7 @@ maxretry = 3
         }
 
     # -------------------------------------------------------------
-    # 2. Santa Production Standard Nftables Generator (Based on nfsample.conf)
+    # 2. Hinged Firewall Production Standard Nftables Generator (Based on nfsample.conf)
     # -------------------------------------------------------------
     def generate_nft_ruleset(
         self,
@@ -226,21 +227,21 @@ maxretry = 3
     ) -> str:
         """
         Generates the production-grade /etc/nftables.nft configuration file
-        adopting the nfsample.conf architecture as Santa's standard:
+        adopting the nfsample.conf architecture as Hinged Firewall's standard:
           - Multi-table: table ip fail2ban (priority 100) + table inet filter (priority 0)
           - Strict zero-trust default drop policies across input, forward, output
           - Full TCP sanitization (non-SYN, invalid flags, Xmas tree packets, invalid state)
           - Independent toggles for Cloudflare origin restriction and IPv6 routing
-          - Santa's Nice List / Fred Knock: unlocks protected_ports (SSH 22, Citadel 504)
+          - Hinged Allow List / Secret Knock: unlocks protected_ports (SSH 22, Citadel 504)
         """
         protected_ports = protected_ports or [22, 504]
         ports_str = ", ".join(map(str, protected_ports))
 
-        naughty_entries = self.db.get_entries(list_type="naughty", status="approved")
-        nice_entries = self.db.get_entries(list_type="nice", status="approved")
+        deny_entries = self.db.get_entries(list_type="deny", status="approved")
+        allow_entries = self.db.get_entries(list_type="allow", status="approved")
 
-        naughty_ips = ", ".join([e["ip_or_host"] for e in naughty_entries]) or "192.0.2.1"
-        nice_ips = ", ".join([e["ip_or_host"] for e in nice_entries]) or "127.0.0.1"
+        deny_ips = ", ".join([e["ip_or_host"] for e in deny_entries]) or "192.0.2.1"
+        allow_ips = ", ".join([e["ip_or_host"] for e in allow_entries]) or "127.0.0.1"
 
         # 1. Cloudflare IP definitions
         cf_definitions = ""
@@ -312,7 +313,7 @@ maxretry = 3
             service_rules_output += '    udp dport { 3478 } ct state new counter accept comment "Outbound ejabberd STUN"\n'
 
         return f"""#!/usr/sbin/nft -f
-# Santa Firewall Production Standard (Based on nfsample.conf)
+# Hinged Firewall Production Standard (Based on nfsample.conf)
 # Features: Fail2ban hook, Zero-Trust default drops, Cloudflare toggle ({'ON' if enable_cloudflare else 'OFF'}), IPv6 toggle ({'ON' if enable_ipv6 else 'OFF'})
 # Protected Admin Ports: {ports_str}
 
@@ -327,16 +328,16 @@ table ip fail2ban {{
 
 table inet {self.table_name} {{
     # Named Sets with interval flag for CIDR & host aggregation
-    set {self.nice_set} {{
+    set {self.allow_set} {{
         type ipv4_addr
         flags interval
-        elements = {{ {nice_ips} }}
+        elements = {{ {allow_ips} }}
     }}
 
-    set {self.naughty_set} {{
+    set {self.deny_set} {{
         type ipv4_addr
         flags interval
-        elements = {{ {naughty_ips} }}
+        elements = {{ {deny_ips} }}
     }}
 
     # Chain Forward (Zero-Trust)
@@ -375,15 +376,15 @@ table inet {self.table_name} {{
         ip protocol icmp counter accept comment "Permit all other IPv4 ICMP"
 
 {ipv6_input}
-        ## 8. Santa's Naughty List (Jailed / Dropped)
-        ip saddr @{self.naughty_set} log prefix "[SANTA-NAUGHTY-DROP]: " counter drop comment "Drop Santa naughty list"
+        ## 8. Hinged Deny List (Jailed / Dropped)
+        ip saddr @{self.deny_set} log prefix "[HINGED-DENY-DROP]: " counter drop comment "Drop Hinged deny list"
 
         ## 9. Hosted Services
 {service_rules_input}
         ## 10. Inbound HTTP and HTTPS
 {http_rules}
-        ## 11. Permit Protected Admin Ports from Santa's Nice List (Secret Knock Unlock)
-        tcp dport {{ {ports_str} }} ct state new ip saddr @{self.nice_set} counter accept comment "Permit protected ports {ports_str} from Santa Nice List"
+        ## 11. Permit Protected Admin Ports from Hinged Allow List (Secret Knock Unlock)
+        tcp dport {{ {ports_str} }} ct state new ip saddr @{self.allow_set} counter accept comment "Permit protected ports {ports_str} from Hinged Allow List"
 
         ## 12. Rate limit logging for unmatched input before default drop
         limit rate 60/minute burst 100 packets comment "Log unmatched input traffic"
@@ -411,7 +412,7 @@ table inet {self.table_name} {{
         ## 5. Outbound Web Services
         tcp dport {{ http, https }} ct state new counter accept comment "Permit outbound HTTP and HTTPS"
 
-        ## 6. Outbound Tower Services
+        ## 6. Outbound Hosted Services
 {service_rules_output}
         ## 7. Outbound DNS & NTP
         meta l4proto {{ tcp, udp }} th dport 53 counter accept comment "Permit outbound DNS"
@@ -446,7 +447,7 @@ nft -f "$CONF"
 echo "📋 [Step 3] Active table rules with numeric handles:"
 nft -a list table inet {self.table_name}
 
-echo "🎅 Santa Firewall successfully loaded atomically!"
+echo "🛡️ Hinged Firewall successfully loaded atomically!"
 """
 
     def generate_nft_element_commands(self) -> Dict[str, List[str]]:
@@ -454,20 +455,20 @@ echo "🎅 Santa Firewall successfully loaded atomically!"
         Generates dynamic commands to add or remove IPs from named sets
         without reloading the entire ruleset.
         """
-        nice = self.db.get_entries(list_type="nice", status="approved")
-        naughty = self.db.get_entries(list_type="naughty", status="approved")
+        allow = self.db.get_entries(list_type="allow", status="approved")
+        deny = self.db.get_entries(list_type="deny", status="approved")
 
-        add_nice = [f"nft add element inet {self.table_name} {self.nice_set} {{ {e['ip_or_host']} }}" for e in nice]
-        del_nice = [f"nft delete element inet {self.table_name} {self.nice_set} {{ {e['ip_or_host']} }}" for e in nice]
+        add_allow = [f"nft add element inet {self.table_name} {self.allow_set} {{ {e['ip_or_host']} }}" for e in allow]
+        del_allow = [f"nft delete element inet {self.table_name} {self.allow_set} {{ {e['ip_or_host']} }}" for e in allow]
 
-        add_naughty = [f"nft add element inet {self.table_name} {self.naughty_set} {{ {e['ip_or_host']} }}" for e in naughty]
-        del_naughty = [f"nft delete element inet {self.table_name} {self.naughty_set} {{ {e['ip_or_host']} }}" for e in naughty]
+        add_deny = [f"nft add element inet {self.table_name} {self.deny_set} {{ {e['ip_or_host']} }}" for e in deny]
+        del_deny = [f"nft delete element inet {self.table_name} {self.deny_set} {{ {e['ip_or_host']} }}" for e in deny]
 
         return {
-            "add_nice": add_nice,
-            "del_nice": del_nice,
-            "add_naughty": add_naughty,
-            "del_naughty": del_naughty
+            "add_allow": add_allow,
+            "del_allow": del_allow,
+            "add_deny": add_deny,
+            "del_deny": del_deny
         }
 
     # -------------------------------------------------------------
@@ -476,13 +477,13 @@ echo "🎅 Santa Firewall successfully loaded atomically!"
     def generate_apache_rickroll_map(self, include_pending: bool = False) -> str:
         """
         Generates the Apache RewriteMap text file (/etc/apache2/rickroll-list.txt).
-        Allows non-root layer-7 deflection: naughty visitors are redirected to Rick Astley.
+        Allows non-root layer-7 deflection: denied visitors are redirected to Rick Astley.
         """
-        entries = self.db.get_entries(list_type="naughty")
+        entries = self.db.get_entries(list_type="deny")
         lines = [
-            "# Santa Apache RewriteMap Blocklist",
+            "# Hinged Firewall Apache RewriteMap Blocklist",
             "# File: /etc/apache2/rickroll-list.txt",
-            "# Auto-generated paper trail from Santa's Naughty List",
+            "# Auto-generated paper trail from Hinged Deny List",
             ""
         ]
         count = 0
@@ -541,13 +542,13 @@ echo "🎅 Santa Firewall successfully loaded atomically!"
         )
 
     @staticmethod
-    def generate_syslog_ng_nft_config(log_prefix: str = "[SANTA-DROP]: ") -> str:
+    def generate_syslog_ng_nft_config(log_prefix: str = "[HINGED-DROP]: ") -> str:
         """Generates a syslog-ng filter/destination snippet for nf_tables logs."""
         return (
-            "# /etc/syslog-ng/conf.d/santa-nftables.conf\n"
-            f'filter f_santa_nft {{ match("{log_prefix}" value("MESSAGE")); }};\n'
-            'destination d_santa_nft { file("/var/log/santa-nftables.log"); };\n'
-            "log { source(s_src); filter(f_santa_nft); destination(d_santa_nft); };\n"
+            "# /etc/syslog-ng/conf.d/hinged-nftables.conf\n"
+            f'filter f_hinged_nft {{ match("{log_prefix}" value("MESSAGE")); }};\n'
+            'destination d_hinged_nft { file("/var/log/hinged-nftables.log"); };\n'
+            "log { source(s_src); filter(f_hinged_nft); destination(d_hinged_nft); };\n"
         )
 
     @staticmethod
@@ -581,7 +582,7 @@ echo "🎅 Santa Firewall successfully loaded atomically!"
         write_files: bool = True,
     ) -> Dict[str, Any]:
         """
-        Default Santa Security workflow: generates a complete, portable set of
+        Default Hinged Firewall workflow: generates a complete, portable set of
         administrator configuration files for review, version control, and manual
         deployment (zero root privileges required, never mutates live firewall rules).
         """
@@ -600,19 +601,19 @@ echo "🎅 Santa Firewall successfully loaded atomically!"
                 ),
             },
             "scripts/nft-atomic-reload.sh": {
-                "target_path": "/usr/local/sbin/santa-nft-reload.sh",
+                "target_path": "/usr/local/sbin/hinged-nft-reload.sh",
                 "content": self.generate_nft_atomic_script("/etc/nftables.nft"),
             },
-            "etc/fail2ban/jail.d/santa.local": {
-                "target_path": "/etc/fail2ban/jail.d/santa.local",
+            "etc/fail2ban/jail.d/hinged.local": {
+                "target_path": "/etc/fail2ban/jail.d/hinged.local",
                 "content": self.generate_fail2ban_jail(protected_ports=ports_csv),
             },
-            "etc/fail2ban/filter.d/santas-nice.conf": {
-                "target_path": "/etc/fail2ban/filter.d/santas-nice.conf",
+            "etc/fail2ban/filter.d/hinged-allow.conf": {
+                "target_path": "/etc/fail2ban/filter.d/hinged-allow.conf",
                 "content": self.generate_fail2ban_filter(knock_url=knock_url),
             },
-            "etc/syslog-ng/conf.d/santa-nftables.conf": {
-                "target_path": "/etc/syslog-ng/conf.d/santa-nftables.conf",
+            "etc/syslog-ng/conf.d/hinged-nftables.conf": {
+                "target_path": "/etc/syslog-ng/conf.d/hinged-nftables.conf",
                 "content": self.generate_syslog_ng_nft_config(),
             },
             "etc/apache2/rickroll-list.txt": {
@@ -622,7 +623,7 @@ echo "🎅 Santa Firewall successfully loaded atomically!"
         }
 
         checklist_lines = [
-            "# Santa Security — Admin Config Deployment Checklist",
+            "# Hinged Firewall — Admin Config Deployment Checklist",
             "",
             "Generated in **Admin Config File Generator** mode (non-root; no live firewall rules were touched).",
             "",
@@ -634,15 +635,15 @@ echo "🎅 Santa Firewall successfully loaded atomically!"
             [
                 "",
                 "## Review & Apply Steps (Linux Host)",
-                "1. Review every generated file above and verify your admin IP is in `@santas-list-nice`.",
+                f"1. Review every generated file above and verify your admin IP is in `@{self.allow_set}`.",
                 "2. Copy files to their target paths under `/etc/`.",
                 "3. Dry-validate nftables syntax before applying: `sudo nft -c -f /etc/nftables.nft`",
                 "4. Apply atomically: `sudo bash scripts/nft-atomic-reload.sh` (or `sudo nft -f /etc/nftables.nft`).",
                 "5. Validate fail2ban config: `sudo fail2ban-client -t && sudo systemctl reload fail2ban`.",
                 "",
                 "## Opt-In Live Execution",
-                "If you intentionally want `santa_security` to execute `nft` or `fail2ban-client` directly on a Linux host,",
-                "disable `--no-root` (`SANTA_NO_ROOT=False`), disable dry-run (`SANTA_DRY_RUN=False`), and set `SANTA_ALLOW_EXECUTION=True` (or pass `--allow-root --apply`).",
+                "If you intentionally want `hinged_firewall` to execute `nft` or `fail2ban-client` directly on a Linux host,",
+                "disable `--no-root` (`HINGED_NO_ROOT=False`), disable dry-run (`HINGED_DRY_RUN=False`), and set `HINGED_ALLOW_EXECUTION=True` (or pass `--allow-root --apply`).",
                 "",
             ]
         )
@@ -701,7 +702,7 @@ echo "🎅 Santa Firewall successfully loaded atomically!"
         Applies (or validates with `nft -c -f`) an nftables config file on Linux.
 
         By default, returns the planned commands without executing anything because
-        Santa Security defaults to config_generator mode with no_root=True.
+        Hinged Firewall defaults to config_generator mode with no_root=True.
         To actually execute on Linux, explicitly opt in with:
           no_root=False, dry_run=False, allow_execution=True.
         """
@@ -850,4 +851,3 @@ echo "🎅 Santa Firewall successfully loaded atomically!"
             "stderr": proc.stderr.strip(),
             "returncode": proc.returncode,
         }
-

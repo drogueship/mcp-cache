@@ -1,5 +1,5 @@
 """
-Database connector and abstraction layer for Santa Firewall.
+Database connector and abstraction layer for Hinged Firewall.
 Supports MySQL with graceful local SQLite fallback so it works out of the box.
 """
 import sqlite3
@@ -15,7 +15,7 @@ except ImportError:
     PYMYSQL_AVAILABLE = False
 
 
-class SantaDB:
+class HingedDB:
     def __init__(self, db_path: Optional[str] = None, use_mysql: Optional[bool] = None):
         self.db_path = db_path or config.SQLITE_DB_PATH
         self.use_mysql = (config.USE_MYSQL if use_mysql is None else bool(use_mysql)) and PYMYSQL_AVAILABLE
@@ -43,10 +43,10 @@ class SantaDB:
             conn = self._get_connection()
             cur = conn.cursor()
             cur.execute("""
-            CREATE TABLE IF NOT EXISTS santa_list (
+            CREATE TABLE IF NOT EXISTS hinged_list (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 ip_or_host TEXT NOT NULL,
-                list_type TEXT NOT NULL CHECK(list_type IN ('naughty', 'nice')),
+                list_type TEXT NOT NULL CHECK(list_type IN ('deny', 'allow')),
                 reason TEXT NOT NULL,
                 status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected')),
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -68,8 +68,8 @@ class SantaDB:
             cur.execute("""
             CREATE TABLE IF NOT EXISTS nft_ruleset_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                table_name TEXT NOT NULL DEFAULT 'santa_filter',
-                chain_name TEXT NOT NULL DEFAULT 'santa_jail',
+                table_name TEXT NOT NULL DEFAULT 'hinged_filter',
+                chain_name TEXT NOT NULL DEFAULT 'hinged_jail',
                 rule_syntax TEXT NOT NULL,
                 action TEXT DEFAULT 'simulate_add',
                 logged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -96,14 +96,14 @@ class SantaDB:
         conn.close()
 
     def add_entry(self, ip_or_host: str, list_type: str, reason: str, status: str = "pending", notes: str = "") -> int:
-        """Adds a candidate to the Naughty or Nice list."""
+        """Adds a candidate to the Allow or Deny list."""
         conn = self._get_connection()
         cur = conn.cursor()
         query = """
-        INSERT INTO santa_list (ip_or_host, list_type, reason, status, notes)
+        INSERT INTO hinged_list (ip_or_host, list_type, reason, status, notes)
         VALUES (%s, %s, %s, %s, %s)
         """ if self.use_mysql else """
-        INSERT INTO santa_list (ip_or_host, list_type, reason, status, notes)
+        INSERT INTO hinged_list (ip_or_host, list_type, reason, status, notes)
         VALUES (?, ?, ?, ?, ?)
         """
         cur.execute(query, (ip_or_host, list_type.lower(), reason, status, notes))
@@ -125,7 +125,7 @@ class SantaDB:
         """Retrieves entries with optional filters."""
         conn = self._get_connection()
         cur = conn.cursor()
-        sql = "SELECT * FROM santa_list WHERE 1=1"
+        sql = "SELECT * FROM hinged_list WHERE 1=1"
         params = []
 
         if list_type:
@@ -142,17 +142,17 @@ class SantaDB:
         return [dict(r) for r in rows]
 
     def authorize_entry(self, entry_id: int, status: str = "approved", approved_by: str = "admin") -> bool:
-        """Manual authorization of a pending naughty/nice entry."""
+        """Manual authorization of a pending allow/deny entry."""
         conn = self._get_connection()
         cur = conn.cursor()
         now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         query = """
-        UPDATE santa_list
+        UPDATE hinged_list
         SET status = %s, approved_at = %s, approved_by = %s
         WHERE id = %s
         """ if self.use_mysql else """
-        UPDATE santa_list
+        UPDATE hinged_list
         SET status = ?, approved_at = ?, approved_by = ?
         WHERE id = ?
         """

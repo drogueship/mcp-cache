@@ -3,7 +3,7 @@ Validates every installable MCP server in mcp-cache/catalog.json:
   1. Verifies catalog.json schema and paths exist
   2. Verifies each server has pyproject.toml and imports cleanly in isolation
      (ensuring zero accidental imports from a parent monolith repo)
-  3. Runs santa_security standalone unit tests
+  3. Runs hinged_firewall and zero-dependency installer standalone unit tests
 """
 
 from __future__ import annotations
@@ -59,21 +59,37 @@ def main() -> int:
         else:
             print(f"  [PASS] {sid:<18} ({rel_path})")
 
-    # Run santa_security unit tests in isolation
-    santa_dir = CACHE_ROOT / "servers" / "santa_security"
+    # Run hinged_firewall unit tests in isolation
+    hinged_dir = CACHE_ROOT / "servers" / "hinged_firewall"
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(santa_dir)
+    env["PYTHONPATH"] = str(hinged_dir)
     test_proc = subprocess.run(
-        [sys.executable, "-m", "unittest", "discover", "-s", str(santa_dir / "santa_security" / "tests"), "-v"],
+        [sys.executable, "-m", "unittest", "discover", "-s", str(hinged_dir / "hinged_firewall" / "tests"), "-v"],
         capture_output=True,
         text=True,
-        cwd=str(santa_dir),
+        cwd=str(hinged_dir),
         env=env,
     )
-    print("\n--- santa_security standalone tests ---")
+    print("\n--- hinged_firewall standalone tests ---")
     print(test_proc.stderr.strip() or test_proc.stdout.strip())
     if test_proc.returncode != 0:
-        failures.append("santa_security unit tests failed")
+        failures.append("hinged_firewall unit tests failed")
+
+    # Run zero-dependency installer unit tests (Blender/UPBGE + Pebble)
+    scripts_dir = CACHE_ROOT / "scripts"
+    installer_env = os.environ.copy()
+    installer_env["PYTHONPATH"] = str(scripts_dir)
+    inst_proc = subprocess.run(
+        [sys.executable, "-m", "unittest", "discover", "-s", str(scripts_dir), "-p", "test_*.py", "-v"],
+        capture_output=True,
+        text=True,
+        cwd=str(scripts_dir),
+        env=installer_env,
+    )
+    print("\n--- Zero-dependency installer tests ---")
+    print(inst_proc.stderr.strip() or inst_proc.stdout.strip())
+    if inst_proc.returncode != 0:
+        failures.append("Zero-dependency installer unit tests failed")
 
     if failures:
         print("\nValidation FAILED:")
@@ -81,7 +97,7 @@ def main() -> int:
             print("  -", f)
         return 1
 
-    print(f"\nAll {len(servers)} servers and santa_security tests PASSED!")
+    print(f"\nAll {len(servers)} servers and unit test suites PASSED!")
     return 0
 
 

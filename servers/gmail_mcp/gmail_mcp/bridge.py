@@ -61,7 +61,7 @@ class _LocalAuditLog:
 
 
 def _resolve_dry_run() -> bool:
-    raw = os.getenv("GMAIL_DRY_RUN", os.getenv("SANTA_DRY_RUN", "True"))
+    raw = os.getenv("GMAIL_DRY_RUN", os.getenv("HINGED_DRY_RUN", "True"))
     return raw.lower() in ("true", "1", "yes")
 
 
@@ -218,7 +218,7 @@ class GmailBridge:
                         "from": "security@alert.local",
                         "subject": "[ALERT] Detected port scan on 203.0.113.45",
                         "date": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                        "snippet": "Santa Firewall flagged 12 repeat 404 attempts from host mailserver-01."
+                        "snippet": "Hinged Firewall flagged 12 repeat 404 attempts from host mailserver-01."
                     },
                     {
                         "id": "mock-002",
@@ -263,7 +263,7 @@ class GmailBridge:
                 "id": message_id,
                 "from": "security@alert.local",
                 "subject": "[ALERT] Detected port scan on 203.0.113.45",
-                "body": "Santa Firewall flagged 12 repeat 404 attempts from host mailserver-01.",
+                "body": "Hinged Firewall flagged 12 repeat 404 attempts from host mailserver-01.",
                 "attachments": [],
             }
 

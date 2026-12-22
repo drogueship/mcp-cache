@@ -1,4 +1,4 @@
-"""Standalone MCP server for Santa's Little Helper (with zero-dependency stdio fallback)."""
+"""Standalone MCP server for Hinged Helper (with zero-dependency stdio fallback)."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ import json
 import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .santas_helper import SantasHelper
+from .hinged_helper import HingedHelper
 
 SERVER_INSTRUCTIONS = (
-    "Santa's Little Helper: Ninite-style unattended Linux provisioning script generator "
+    "Hinged Helper: Ninite-style unattended Linux provisioning script generator "
     "with package catalog lookup, offline .deb support, URL auditing, and optional tmux staging."
 )
 
@@ -33,13 +33,13 @@ def _tool_input_schema(fn: Callable[..., Any]) -> Dict[str, Any]:
 
 
 def build_tool_registry() -> List[Tuple[str, str, Callable[..., str]]]:
-    helper = SantasHelper()
+    helper = HingedHelper()
 
-    def santas_helper_catalog() -> str:
+    def hinged_helper_catalog() -> str:
         """List the full Ninite-style Linux package & utility catalog grouped by category."""
         return json.dumps(helper.get_catalog(), indent=2)
 
-    def santas_helper_generate_script(
+    def hinged_helper_generate_script(
         packages: str = "curl,git,tmux,ohmybash",
         offline_deb_dir: str = "",
         custom_installer_urls: str = "",
@@ -66,11 +66,11 @@ def build_tool_registry() -> List[Tuple[str, str, Callable[..., str]]]:
             indent=2,
         )
 
-    def santas_helper_audit_url(url: str) -> str:
+    def hinged_helper_audit_url(url: str) -> str:
         """Fetch and run a static risk scan on a custom installer URL before including it in a provisioning script."""
         return json.dumps(helper.audit_custom_url(url), indent=2)
 
-    fns = [santas_helper_catalog, santas_helper_generate_script, santas_helper_audit_url]
+    fns = [hinged_helper_catalog, hinged_helper_generate_script, hinged_helper_audit_url]
     return [(fn.__name__, (fn.__doc__ or "").strip(), fn) for fn in fns]
 
 
@@ -95,7 +95,7 @@ class StdioMCPFallbackServer:
                 "result": {
                     "protocolVersion": "2025-03-26",
                     "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "SantasHelperMCP", "version": "0.2.0"},
+                    "serverInfo": {"name": "HingedHelperMCP", "version": "0.2.0"},
                     "instructions": SERVER_INSTRUCTIONS,
                 },
             }
@@ -150,14 +150,14 @@ class StdioMCPFallbackServer:
 def create_server():
     from mcp.server.fastmcp import FastMCP
 
-    mcp = FastMCP("SantasHelperMCP", instructions=SERVER_INSTRUCTIONS)
+    mcp = FastMCP("HingedHelperMCP", instructions=SERVER_INSTRUCTIONS)
     for _name, _doc, fn in build_tool_registry():
         mcp.tool()(fn)
     return mcp
 
 
 def main(argv: Optional[List[str]] = None) -> None:
-    parser = argparse.ArgumentParser(description="Santa's Little Helper standalone MCP server")
+    parser = argparse.ArgumentParser(description="Hinged Helper standalone MCP server")
     parser.add_argument("--transport", choices=["stdio", "streamable-http"], default="stdio")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8094)

@@ -8,8 +8,8 @@ Each server under `servers/<id>/` is an independent Python package with its own 
 
 | ID | Category | Default Behavior / Notes | Install Path |
 | --- | --- | --- | --- |
-| [`santa_security`](servers/santa_security/README.md) | Security | **Admin config file generator by default (`--no-root` ON)**; generates `nftables`, `fail2ban`, `syslog-ng`, and Apache RewriteMap configs, with opt-in live execution | `servers/santa_security` |
-| [`santas_helper`](servers/santas_helper/README.md) | Sysadmin | Ninite-style Linux provisioning script generator + optional PHP UI | `servers/santas_helper` |
+| [`hinged_firewall`](servers/hinged_firewall/README.md) | Security | **Admin config file generator by default (`--no-root` ON)**; generates `nftables`, `fail2ban`, `syslog-ng`, and Apache RewriteMap configs, with opt-in live execution | `servers/hinged_firewall` |
+| [`hinged_helper`](servers/hinged_helper/README.md) | Sysadmin | Ninite-style Linux provisioning script generator + optional PHP UI | `servers/hinged_helper` |
 | [`armory_mcp`](servers/armory_mcp/README.md) | 3D | Blender (`bpy`) + Armory3D SDK/exporters/traits bridge (port `9877`) | `servers/armory_mcp` |
 | [`upbge_mcp`](servers/upbge_mcp/README.md) | 3D | UPBGE native `bpy` + 60 FPS `bge` live game-loop bridge (port `9879`) | `servers/upbge_mcp` |
 | [`citadel_mcp`](servers/citadel_mcp/README.md) | Groupware | Citadel `citserver` (port `504`), CalDAV, CardDAV, GroupDAV | `servers/citadel_mcp` |
@@ -30,11 +30,25 @@ In the `mcp-proxy` dashboard, open the **📦 MCP Cache Catalog** tab and paste 
 
 ```bash
 # From GitHub:
-pip install "git+https://github.com/drogueship/mcp-cache.git#subdirectory=servers/santa_security"
+pip install "git+https://github.com/drogueship/mcp-cache.git#subdirectory=servers/hinged_firewall"
 
 # Or from a local clone:
-pip install -e ./servers/santa_security
-santa-security-mcp
+pip install -e ./servers/hinged_firewall
+hinged-firewall-mcp
+```
+
+## Compatibility & Zero-Dependency Auto-Installers
+
+See [COMPATIBILITY.md](COMPATIBILITY.md) for the UPBGE (`v0.36.1` / `0.4x+`), Blender (`3.6 LTS` / `4.2+` / `4.3.2`) + Armory3D (`Armory2612.zip`), and Pebble SDK (`pebble-tool` + QEMU) matrix, or run the zero-dependency auto-installers directly:
+
+```bash
+# Blender & UPBGE MCP plugins:
+python3 scripts/install_blender_plugins.py --dry-run   # preview detected Blender/UPBGE installs
+python3 scripts/install_blender_plugins.py             # install matching dist/ plugins automatically
+
+# Pebble SDK, pebble-tool (Python 3.13) & QEMU emulator:
+python3 scripts/install_pebble_sdk.py --dry-run        # preflight glibc/OS/tools & preview steps
+python3 scripts/install_pebble_sdk.py                  # install system libs, uv, pebble-tool & SDK
 ```
 
 ## Validate the Cache

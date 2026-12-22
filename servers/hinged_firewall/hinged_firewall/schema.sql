@@ -1,14 +1,14 @@
--- MySQL / MariaDB Schema for Santa Firewall & Security Audit Trail
+-- MySQL / MariaDB Schema for Hinged Firewall & Security Audit Trail
 -- Run: mysql -u root -p < schema.sql
 
-CREATE DATABASE IF NOT EXISTS santa_security;
-USE santa_security;
+CREATE DATABASE IF NOT EXISTS hinged_firewall;
+USE hinged_firewall;
 
--- 1. Santa's Naughty and Nice List (Multifunction Jail outside fail2ban)
-CREATE TABLE IF NOT EXISTS santa_list (
+-- 1. Hinged Allow and Deny List (Multifunction Jail outside fail2ban)
+CREATE TABLE IF NOT EXISTS hinged_list (
     id INT AUTO_INCREMENT PRIMARY KEY,
     ip_or_host VARCHAR(255) NOT NULL,
-    list_type ENUM('naughty', 'nice') NOT NULL,
+    list_type ENUM('deny', 'allow') NOT NULL,
     reason TEXT NOT NULL,
     status ENUM('pending', 'approved', 'rejected') DEFAULT 'pending',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -34,8 +34,8 @@ CREATE TABLE IF NOT EXISTS security_audit_log (
 -- 3. Simulated nftables Ruleset (Paper trail of generated firewall rules)
 CREATE TABLE IF NOT EXISTS nft_ruleset_log (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    table_name VARCHAR(100) NOT NULL DEFAULT 'santa_filter',
-    chain_name VARCHAR(100) NOT NULL DEFAULT 'santa_jail',
+    table_name VARCHAR(100) NOT NULL DEFAULT 'hinged_filter',
+    chain_name VARCHAR(100) NOT NULL DEFAULT 'hinged_jail',
     rule_syntax TEXT NOT NULL,
     action ENUM('simulate_add', 'simulate_remove', 'applied') DEFAULT 'simulate_add',
     logged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP

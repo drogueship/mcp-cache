@@ -18,7 +18,12 @@ python -m upbge_mcp.server --transport streamable-http --port 8091
 ```
 
 ## UPBGE Extension / Add-on
-Install `upbge_mcp/dist/upbge_mcp_legacy-1.3.0.zip` (UPBGE 0.36) or `upbge_mcp/dist/upbge_mcp-1.3.0.zip` (UPBGE 0.4x+). See `upbge_mcp/extension/README.md` for details.
+- **Auto-install (zero dependencies):** `python3 ../../scripts/install_blender_plugins.py` (or `--download-upbge-036` to fetch UPBGE `v0.36.1` from GitHub Releases and install `upbge_mcp_legacy-1.3.0.zip` automatically).
+- **Manual:**
+  - **UPBGE `0.36.1` (Blender 3.6 LTS):** Download from [GitHub Release `v0.36.1`](https://github.com/UPBGE/upbge/releases/tag/v0.36.1) and install `upbge_mcp/dist/upbge_mcp_legacy-1.3.0.zip`.
+  - **UPBGE `0.4x / 0.5x` (Blender 4.2+):** Install `upbge_mcp/dist/upbge_mcp-1.3.0.zip`.
+
+See [`upbge_mcp/extension/README.md`](upbge_mcp/extension/README.md) and the root [`COMPATIBILITY.md`](../../COMPATIBILITY.md) for direct download links, SHA-256 checksums, and headless CLI install commands.
 
 ## Credits & License
 

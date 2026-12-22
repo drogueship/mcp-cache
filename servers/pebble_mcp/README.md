@@ -30,6 +30,8 @@ This guide documents **all prerequisites, installation steps, environment gotcha
 
 ## 2. Step-by-Step Installation (Step 1)
 
+> **One-Command Auto-Installer (Zero Dependencies):** From the `mcp-cache` repo root, run `python3 scripts/install_pebble_sdk.py --dry-run` (to preflight glibc `>= 2.38`, distro `t64` libs, `uv`, `pebble-tool`, and SDKs) and `python3 scripts/install_pebble_sdk.py` to install automatically on Linux, macOS, or Windows (via WSL2). See [`COMPATIBILITY.md`](../../COMPATIBILITY.md) for flags.
+
 ### A. Windows via WSL2 (Recommended on Windows)
 
 #### 1. Ensure WSL2 is installed (skip if you already have Debian 13+ or Ubuntu 24.04+)

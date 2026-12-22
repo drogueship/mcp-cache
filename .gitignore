@@ -13,6 +13,6 @@ dist/*.tar.gz
 .pytest_cache/
 .DS_Store
 Thumbs.db
-santa_configs/
+hinged_configs/
 backups/
 .jsxc_sessions.json
