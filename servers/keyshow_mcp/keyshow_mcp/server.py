@@ -20,7 +20,7 @@ import base64
 import inspect
 import json
 import sys
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, get_type_hints
 
 from . import __version__
 from .service import KeyShowMCPService
@@ -515,12 +515,25 @@ def create_fastmcp_server(svc: KeyShowMCPService | None = None):
                 except Exception as exc:
                     return json.dumps({"ok": False, "error": str(exc)}, indent=2)
 
+            resolved_hints: dict[str, Any] = {}
+            try:
+                resolved_hints = get_type_hints(func)
+            except Exception:
+                resolved_hints = dict(getattr(func, "__annotations__", {}))
+            resolved_hints.pop("return", None)
+
+            orig_sig = inspect.signature(func)
+            resolved_params = [
+                p.replace(annotation=resolved_hints.get(pname, p.annotation))
+                for pname, p in orig_sig.parameters.items()
+            ]
             _wrapped.__name__ = tool_name
             _wrapped.__doc__ = tool_doc
-            _wrapped.__signature__ = inspect.signature(func)
-            _wrapped.__annotations__ = {
-                k: v for k, v in getattr(func, "__annotations__", {}).items() if k != "return"
-            }
+            _wrapped.__signature__ = orig_sig.replace(
+                parameters=resolved_params,
+                return_annotation=inspect.Signature.empty,
+            )
+            _wrapped.__annotations__ = resolved_hints
             return _wrapped
 
         mcp.tool(name=name, description=doc)(_make_wrapper(fn, name, doc))
