@@ -22,7 +22,9 @@ import itertools
 import json
 import os
 import secrets
+import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -98,6 +100,8 @@ class BOSHSession:
     sid: str
     rid: int
     domain: str = ""
+    inactivity: int = 30
+    updated_at: float = field(default_factory=time.time)
 
     def __post_init__(self) -> None:
         if not self.domain:
@@ -111,6 +115,11 @@ class BOSHSession:
         self.rid += 1
         return self.rid
 
+    def is_expired(self, now: Optional[float] = None) -> bool:
+        t = time.time() if now is None else now
+        grace = max(5, int(self.inactivity or 30) - 2)
+        return (t - float(self.updated_at or 0.0)) >= grace
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "bosh_url": self.bosh_url,
@@ -121,6 +130,17 @@ class BOSHSession:
             "rid": self.rid,
         }
 
+    def to_storage_dict(self) -> Dict[str, Any]:
+        return {
+            "bosh_url": self.bosh_url,
+            "jid": self.jid,
+            "domain": self.domain,
+            "sid": self.sid,
+            "rid": self.rid,
+            "inactivity": self.inactivity,
+            "updated_at": self.updated_at,
+        }
+
 
 @dataclass
 class JSXCClient:
@@ -128,9 +148,85 @@ class JSXCClient:
 
     default_bosh_url: str = "http://localhost:5280/http-bind"
     timeout: float = 15.0
+    bosh_wait: int = 3
     transport: Optional[TransportFn] = None
     sessions: Dict[str, BOSHSession] = field(default_factory=dict)
+    session_store_path: Optional[str] = None
+    auto_connect: bool = False
     _iq_counter: itertools.count = field(default_factory=lambda: itertools.count(1), repr=False)
+
+    def _load_sessions(self) -> None:
+        """Load non-expired BOSH sessions from disk (no passwords stored)."""
+        if not self.session_store_path or self.transport is not None:
+            return
+        if not os.path.isfile(self.session_store_path):
+            return
+        try:
+            with open(self.session_store_path, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+        except Exception:
+            return
+        if not isinstance(raw, dict):
+            return
+        now = time.time()
+        for bare, item in raw.items():
+            if not isinstance(item, dict):
+                continue
+            try:
+                sess = BOSHSession(
+                    bosh_url=str(item["bosh_url"]),
+                    jid=str(item["jid"]),
+                    sid=str(item["sid"]),
+                    rid=int(item["rid"]),
+                    domain=str(item.get("domain") or ""),
+                    inactivity=int(item.get("inactivity") or 30),
+                    updated_at=float(item.get("updated_at") or 0.0),
+                )
+            except Exception:
+                continue
+            if not sess.is_expired(now):
+                self.sessions[sess.bare_jid] = sess
+
+    def _save_sessions(self) -> None:
+        """Atomically persist active BOSH sessions (sid/rid only) for stateless stdio bridges."""
+        if not self.session_store_path or self.transport is not None:
+            return
+        payload = {bare: sess.to_storage_dict() for bare, sess in self.sessions.items()}
+        tmp_path = f"{self.session_store_path}.tmp.{os.getpid()}"
+        try:
+            parent = os.path.dirname(os.path.abspath(self.session_store_path))
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2)
+            os.replace(tmp_path, self.session_store_path)
+        except Exception:
+            try:
+                if os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+            except Exception:
+                pass
+
+    @staticmethod
+    def _is_stale_session_error(exc: Exception) -> bool:
+        msg = str(exc).lower()
+        if "bosh session terminated" in msg or "item-not-found" in msg:
+            return True
+        if "404" in msg and ("not found" in msg or "http" in msg or "client error" in msg):
+            return True
+        if isinstance(exc, urllib.error.HTTPError) and exc.code == 404:
+            return True
+        return False
+
+    def _try_env_credentials(self, account_jid: Optional[str] = None) -> Optional[Tuple[str, str, str]]:
+        env_jid = os.getenv("JSXC_JID", "").strip()
+        env_pw = os.getenv("JSXC_PASSWORD", "")
+        if not env_jid or not env_pw:
+            return None
+        if account_jid and _bare_jid(account_jid).lower() != _bare_jid(env_jid).lower():
+            return None
+        bosh_url = os.getenv("JSXC_BOSH_URL", "").strip() or self.default_bosh_url
+        return bosh_url, env_jid, env_pw
 
     def _next_iq_id(self, prefix: str = "jsxc") -> str:
         return f"{prefix}-{next(self._iq_counter)}"
@@ -185,37 +281,93 @@ class JSXCClient:
             attrs.update(extra_attrs)
         return ET.Element("body", attrs)
 
-    def _send_stanza(self, session: BOSHSession, stanza: Optional[ET.Element] = None) -> ET.Element:
-        """Wrap an optional XMPP stanza in a BOSH <body> and send it."""
+    def _send_stanza(
+        self,
+        session: BOSHSession,
+        stanza: Optional[ET.Element] = None,
+        *,
+        _allow_retry: bool = True,
+    ) -> ET.Element:
+        """Wrap an optional XMPP stanza in a BOSH <body> and send it (re-binding once if stale)."""
         body = self._make_body(rid=session.next_rid(), sid=session.sid)
         if stanza is not None:
             body.append(stanza)
-        return self._post_xml(session.bosh_url, ET.tostring(body, encoding="unicode"))
+        try:
+            resp = self._post_xml(session.bosh_url, ET.tostring(body, encoding="unicode"))
+            session.updated_at = time.time()
+            self._save_sessions()
+            return resp
+        except Exception as exc:
+            if _allow_retry and self.auto_connect and self._is_stale_session_error(exc):
+                creds = self._try_env_credentials(session.bare_jid)
+                if creds is not None:
+                    bosh_url, env_jid, env_pw = creds
+                    self.sessions.pop(session.bare_jid, None)
+                    self._save_sessions()
+                    self.start_session(bosh_url, env_jid, env_pw, pause=False)
+                    fresh = self.sessions[_bare_jid(env_jid)]
+                    session.sid = fresh.sid
+                    session.rid = fresh.rid
+                    session.jid = fresh.jid
+                    session.inactivity = fresh.inactivity
+                    session.updated_at = fresh.updated_at
+                    return self._send_stanza(session, stanza, _allow_retry=False)
+            raise
 
     def _resolve_session(self, account_jid: Optional[str] = None) -> BOSHSession:
-        """Return an active BOSHSession by JID, or the sole active session."""
+        """Return an active BOSHSession by JID, auto-connecting from JSXC_JID/JSXC_PASSWORD if configured."""
+        if self.session_store_path and not self.sessions:
+            self._load_sessions()
+
+        if self.auto_connect:
+            now = time.time()
+            expired = [k for k, s in self.sessions.items() if s.is_expired(now)]
+            if expired:
+                for k in expired:
+                    self.sessions.pop(k, None)
+                self._save_sessions()
+
         if account_jid:
             bare = _bare_jid(account_jid)
             if bare in self.sessions:
                 return self.sessions[bare]
             if account_jid in self.sessions:
                 return self.sessions[account_jid]
+            if self.auto_connect:
+                creds = self._try_env_credentials(account_jid)
+                if creds is not None:
+                    bosh_url, env_jid, env_pw = creds
+                    self.start_session(bosh_url, env_jid, env_pw, pause=False)
+                    return self.sessions[_bare_jid(env_jid)]
             raise ValueError(f"No active BOSH session for '{account_jid}'. Call jsxc_start or jsxc_attach_session first.")
         if len(self.sessions) == 1:
             return next(iter(self.sessions.values()))
         if not self.sessions:
+            if self.auto_connect:
+                creds = self._try_env_credentials()
+                if creds is not None:
+                    bosh_url, env_jid, env_pw = creds
+                    self.start_session(bosh_url, env_jid, env_pw, pause=False)
+                    return self.sessions[_bare_jid(env_jid)]
             raise ValueError("No active BOSH sessions. Call jsxc_start or jsxc_attach_session first.")
         raise ValueError(f"Multiple active sessions ({list(self.sessions.keys())}); specify account_jid.")
 
-    def _open_bosh_session(self, bosh_url: str, domain: str) -> Tuple[str, int, ET.Element]:
+    def _open_bosh_session(
+        self,
+        bosh_url: str,
+        domain: str,
+        *,
+        wait: Optional[int] = None,
+    ) -> Tuple[str, int, ET.Element]:
         """Initiate a new BOSH session and return (sid, initial_rid, response_element)."""
         rid = secrets.randbelow(899_999_999) + 100_000_000
+        req_wait = self.bosh_wait if wait is None else int(wait)
         body = self._make_body(
             rid=rid,
             to=domain,
             extra_attrs={
                 "xml:lang": "en",
-                "wait": "60",
+                "wait": str(max(1, req_wait)),
                 "hold": "1",
                 "content": "text/xml; charset=utf-8",
                 "ver": "1.6",
@@ -234,7 +386,7 @@ class JSXCClient:
     def test_bosh_server(self, bosh_url: Optional[str], domain: str) -> Dict[str, Any]:
         """Test if a BOSH server is reachable and serving the given domain (JSXC.testBOSHServer)."""
         target_url = bosh_url or self.default_bosh_url
-        sid, rid, root = self._open_bosh_session(target_url, domain)
+        sid, rid, root = self._open_bosh_session(target_url, domain, wait=60)
 
         mechanisms: List[str] = []
         supports_registration = False
@@ -330,8 +482,19 @@ class JSXCClient:
         if not node or not domain:
             raise ValueError(f"Invalid JID '{jid}'; expected user@domain[/resource].")
 
-        sid, rid, _ = self._open_bosh_session(target_url, domain)
-        session = BOSHSession(bosh_url=target_url, jid=_bare_jid(jid), sid=sid, rid=rid, domain=domain)
+        sid, rid, open_root = self._open_bosh_session(target_url, domain)
+        try:
+            inactivity = int(open_root.attrib.get("inactivity") or 30)
+        except ValueError:
+            inactivity = 30
+        session = BOSHSession(
+            bosh_url=target_url,
+            jid=_bare_jid(jid),
+            sid=sid,
+            rid=rid,
+            domain=domain,
+            inactivity=inactivity,
+        )
 
         # 1. SASL PLAIN auth
         auth_bytes = f"\x00{node}\x00{password}".encode("utf-8")
@@ -357,7 +520,7 @@ class JSXCClient:
         bind_el = ET.SubElement(iq_bind, "bind", {"xmlns": NS_BIND})
         if resource:
             ET.SubElement(bind_el, "resource").text = resource
-        bind_resp = self._send_stanza(session, iq_bind)
+        bind_resp = self._send_stanza(session, iq_bind, _allow_retry=False)
         self._raise_if_stanza_error(bind_resp, "Resource bind failed")
         for el in bind_resp.iter():
             if _local_name(el.tag) == "jid" and el.text:
@@ -367,15 +530,17 @@ class JSXCClient:
         # 4. Session establishment (RFC 3921 / legacy XMPP servers)
         iq_sess = ET.Element("iq", {"xmlns": NS_CLIENT, "type": "set", "id": self._next_iq_id("sess")})
         ET.SubElement(iq_sess, "session", {"xmlns": NS_SESSION})
-        sess_resp = self._send_stanza(session, iq_sess)
+        sess_resp = self._send_stanza(session, iq_sess, _allow_retry=False)
         self._raise_if_stanza_error(sess_resp, "Session establishment failed")
 
         # 5. Send initial presence unless pausing for pre-bind
         if not pause:
             presence = ET.Element("presence", {"xmlns": NS_CLIENT})
-            self._send_stanza(session, presence)
+            self._send_stanza(session, presence, _allow_retry=False)
 
+        session.updated_at = time.time()
         self.sessions[session.bare_jid] = session
+        self._save_sessions()
         result = session.to_dict()
         result["paused"] = pause
         return result
@@ -384,10 +549,20 @@ class JSXCClient:
         """Attach an existing pre-bound BOSH session (jsxc.start(boshUrl, jid, sid, rid))."""
         session = BOSHSession(bosh_url=bosh_url, jid=jid, sid=sid, rid=int(rid))
         self.sessions[session.bare_jid] = session
+        self._save_sessions()
         return session.to_dict()
 
     def list_sessions(self) -> Dict[str, Any]:
         """Return cached/active BOSH sessions (mirrors jsxc.numberOfCachedAccounts)."""
+        if self.session_store_path and not self.sessions:
+            self._load_sessions()
+        if self.auto_connect:
+            now = time.time()
+            expired = [k for k, s in self.sessions.items() if s.is_expired(now)]
+            if expired:
+                for k in expired:
+                    self.sessions.pop(k, None)
+                self._save_sessions()
         return {
             "number_of_cached_accounts": len(self.sessions),
             "accounts": [s.to_dict() for s in self.sessions.values()],
@@ -395,6 +570,8 @@ class JSXCClient:
 
     def disconnect(self, account_jid: Optional[str] = None) -> Dict[str, Any]:
         """Disconnect one or all BOSH sessions (jsxc.disconnect)."""
+        if self.session_store_path and not self.sessions:
+            self._load_sessions()
         targets = (
             [self._resolve_session(account_jid)]
             if account_jid
@@ -415,6 +592,7 @@ class JSXCClient:
             self.sessions.pop(session.bare_jid, None)
             disconnected.append(session.jid)
 
+        self._save_sessions()
         return {"disconnected": disconnected, "remaining": len(self.sessions)}
 
     # --- Roster & Messaging ---
@@ -1091,7 +1269,27 @@ def get_jsxc_client() -> JSXCClient:
     if _default_client is None:
         bosh_url = os.getenv("JSXC_BOSH_URL", "http://localhost:5280/http-bind")
         timeout = float(os.getenv("JSXC_TIMEOUT", "15.0"))
-        _default_client = JSXCClient(default_bosh_url=bosh_url, timeout=timeout)
+        raw_wait = os.getenv("JSXC_BOSH_WAIT", "3")
+        try:
+            bosh_wait = max(1, min(int(raw_wait), max(1, int(timeout) - 2)))
+        except ValueError:
+            bosh_wait = 3
+        env_store = os.getenv("JSXC_SESSION_FILE")
+        if env_store is None:
+            session_store: Optional[str] = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                ".jsxc_sessions.json",
+            )
+        else:
+            session_store = env_store.strip() or None
+        _default_client = JSXCClient(
+            default_bosh_url=bosh_url,
+            timeout=timeout,
+            bosh_wait=bosh_wait,
+            session_store_path=session_store,
+            auto_connect=True,
+        )
+        _default_client._load_sessions()
     return _default_client
 
 

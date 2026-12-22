@@ -15,3 +15,4 @@ dist/*.tar.gz
 Thumbs.db
 santa_configs/
 backups/
+.jsxc_sessions.json
