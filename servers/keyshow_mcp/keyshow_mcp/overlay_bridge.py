@@ -116,6 +116,25 @@ class OverlayBridgeClient:
         self.host = host
         self.port = int(port)
         self.timeout = float(timeout)
+        self._down_until: float = 0.0
+
+    def send_fast(self, cmd: str, **params: Any) -> bool:
+        """Low-latency fire-and-forget notification (skips quickly if overlay isn't running)."""
+        import time
+
+        now = time.monotonic()
+        if now < self._down_until:
+            return False
+        payload = {"cmd": cmd, **params}
+        try:
+            with socket.create_connection((self.host, self.port), timeout=0.06) as sock:
+                sock.settimeout(0.06)
+                sock.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+            self._down_until = 0.0
+            return True
+        except OSError:
+            self._down_until = now + 2.0
+            return False
 
     def send(self, cmd: str, **params: Any) -> dict[str, Any]:
         payload = {"cmd": cmd, **params}
@@ -129,6 +148,7 @@ class OverlayBridgeClient:
                     if not chunk:
                         break
                     buf.extend(chunk)
+                self._down_until = 0.0
                 if not buf:
                     return {"ok": True, "sent": cmd}
                 return json.loads(bytes(buf).decode("utf-8"))

@@ -12,7 +12,7 @@ from ctypes import wintypes
 import os
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 from .layouts import EXTENDED_VK_NAMES, MOUSE_VK_NAMES, VK_MAP, parse_combo, resolve_vk_name
 from .vision import list_windows
@@ -154,6 +154,61 @@ def _make_key_input(vk_name: str, key_up: bool = False) -> INPUT:
     return inp
 
 
+_CHAR_VK_MAP: dict[str, list[str]] = {
+    " ": ["SPACE"],
+    "\n": ["ENTER"],
+    "\r": ["ENTER"],
+    "\t": ["TAB"],
+    "`": ["GRAVE"],
+    "~": ["LSHIFT", "GRAVE"],
+    "!": ["LSHIFT", "1"],
+    "@": ["LSHIFT", "2"],
+    "#": ["LSHIFT", "3"],
+    "$": ["LSHIFT", "4"],
+    "%": ["LSHIFT", "5"],
+    "^": ["LSHIFT", "6"],
+    "&": ["LSHIFT", "7"],
+    "*": ["LSHIFT", "8"],
+    "(": ["LSHIFT", "9"],
+    ")": ["LSHIFT", "0"],
+    "-": ["MINUS"],
+    "_": ["LSHIFT", "MINUS"],
+    "=": ["EQUAL"],
+    "+": ["LSHIFT", "EQUAL"],
+    "[": ["LBRACKET"],
+    "{": ["LSHIFT", "LBRACKET"],
+    "]": ["RBRACKET"],
+    "}": ["LSHIFT", "RBRACKET"],
+    "\\": ["BACKSLASH"],
+    "|": ["LSHIFT", "BACKSLASH"],
+    ";": ["SEMICOLON"],
+    ":": ["LSHIFT", "SEMICOLON"],
+    "'": ["QUOTE"],
+    '"': ["LSHIFT", "QUOTE"],
+    ",": ["COMMA"],
+    "<": ["LSHIFT", "COMMA"],
+    ".": ["PERIOD"],
+    ">": ["LSHIFT", "PERIOD"],
+    "/": ["SLASH"],
+    "?": ["LSHIFT", "SLASH"],
+}
+
+
+def char_to_vk_keys(ch: str) -> list[str]:
+    """Map a typed character to its US-QWERTY KeyShow overlay keycap names."""
+    if not ch:
+        return []
+    if ch in _CHAR_VK_MAP:
+        return list(_CHAR_VK_MAP[ch])
+    if "a" <= ch <= "z":
+        return [ch.upper()]
+    if "A" <= ch <= "Z":
+        return ["LSHIFT", ch]
+    if "0" <= ch <= "9":
+        return [ch]
+    return []
+
+
 def _make_unicode_inputs(ch: str) -> list[INPUT]:
     code = ord(ch)
     if code == 0x0A:  # newline -> Enter
@@ -185,16 +240,31 @@ def _mouse_button_flags(button: str, down: bool) -> tuple[int, int]:
 class InputController:
     """Thread-safe input injector with armed/safe mode, held-key tracking, and panic stop."""
 
-    def __init__(self, armed: bool | None = None, dry_run: bool = False) -> None:
+    def __init__(
+        self,
+        armed: bool | None = None,
+        dry_run: bool = False,
+        on_key_visual: Callable[[str, list[str], float], None] | None = None,
+    ) -> None:
         if armed is None:
             env_val = os.environ.get("KEYSHOW_MCP_ALLOW_INPUT", "1").strip().lower()
             armed = env_val not in ("0", "false", "no", "off")
         self._lock = threading.Lock()
         self._armed = bool(armed)
         self._dry_run = bool(dry_run)
+        self._on_key_visual = on_key_visual
         self._panic_triggered = False
         self._held_keys: set[str] = set()
         self._action_count = 0
+
+    def _notify_visual(self, event: str, keys: list[str], duration_s: float = 0.09) -> None:
+        cb = self._on_key_visual
+        if cb is None or not keys or self._dry_run:
+            return
+        try:
+            cb(event, keys, duration_s)
+        except Exception:
+            pass
 
     def status(self) -> dict[str, Any]:
         with self._lock:
@@ -257,6 +327,7 @@ class InputController:
             self._dispatch([_make_key_input(vk_name, key_up=False)])
         with self._lock:
             self._held_keys.add(vk_name)
+        self._notify_visual("down", [vk_name], 0.0)
         return {"ok": True, "action": "key_down", "key": vk_name}
 
     def key_up(self, key: str) -> dict[str, Any]:
@@ -270,6 +341,7 @@ class InputController:
             self._dispatch([_make_key_input(vk_name, key_up=True)])
         with self._lock:
             self._held_keys.discard(vk_name)
+        self._notify_visual("up", [vk_name], 0.0)
         return {"ok": True, "action": "key_up", "key": vk_name}
 
     def press_key(self, key: str, hold_ms: int = 35, count: int = 1, gap_ms: int = 40) -> dict[str, Any]:
@@ -310,12 +382,22 @@ class InputController:
         delay = max(0.0, min(0.5, interval_ms / 1000.0))
         if delay <= 0:
             batch: list[INPUT] = []
+            seen_vks: list[str] = []
             for ch in text:
                 batch.extend(_make_unicode_inputs(ch))
+                for vk in char_to_vk_keys(ch):
+                    if vk not in seen_vks:
+                        seen_vks.append(vk)
             self._dispatch(batch)
+            if seen_vks:
+                self._notify_visual("pulse", seen_vks, 0.12)
         else:
+            pulse_s = max(0.05, min(0.16, delay * 0.85))
             for ch in text:
                 self._require_armed()
+                vks = char_to_vk_keys(ch)
+                if vks:
+                    self._notify_visual("pulse", vks, pulse_s)
                 self._dispatch(_make_unicode_inputs(ch))
                 time.sleep(delay)
         return {"ok": True, "action": "type_text", "length": len(text)}

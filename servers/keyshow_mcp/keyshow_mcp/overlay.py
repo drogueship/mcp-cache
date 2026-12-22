@@ -136,6 +136,7 @@ class KeyboardOverlay:
         self._banner_until: float = 0.0
         self._obs_badge: str = ""
         self._coached_keys: dict[str, float] = {}  # vk_name -> expire_mono
+        self._injected_keys: dict[str, float] = {}  # vk_name -> expire_mono (inf while held)
 
         self.tracker = InputTracker()
         self.bridge: OverlayBridgeServer | None = None
@@ -150,6 +151,7 @@ class KeyboardOverlay:
             except OSError:
                 self.bridge = None
 
+        prev_hwnd = user32.GetForegroundWindow()
         self.root = tk.Tk()
         self.root.title("KeyShow MCP Overlay")
         self.root.overrideredirect(True)
@@ -189,6 +191,11 @@ class KeyboardOverlay:
         self._build_ui()
         self.root.update_idletasks()
         self._apply_window_styles()
+        if prev_hwnd:
+            try:
+                user32.SetForegroundWindow(prev_hwnd)
+            except Exception:
+                pass
         self.root.after(10, self._poll)
 
     # ------------------------------------------------------------------
@@ -815,6 +822,25 @@ class KeyboardOverlay:
                         self._coached_keys[resolve_vk_name(str(k))] = now + ttl
                     except ValueError:
                         pass
+            elif op == "pulse_keys":
+                keys = cmd.get("keys") or []
+                ttl = max(0.04, min(2.0, float(cmd.get("duration_s", 0.09))))
+                for k in keys:
+                    try:
+                        self._injected_keys[resolve_vk_name(str(k))] = now + ttl
+                    except ValueError:
+                        pass
+            elif op == "key_state":
+                raw_key = cmd.get("key")
+                if raw_key:
+                    try:
+                        vk = resolve_vk_name(str(raw_key))
+                        if cmd.get("pressed"):
+                            self._injected_keys[vk] = float("inf")
+                        else:
+                            self._injected_keys.pop(vk, None)
+                    except ValueError:
+                        pass
             elif op == "quit":
                 self._action_quit()
                 return
@@ -925,9 +951,13 @@ class KeyboardOverlay:
         for k in expired:
             del self._coached_keys[k]
 
+        expired_inj = [k for k, until in self._injected_keys.items() if now >= until]
+        for k in expired_inj:
+            del self._injected_keys[k]
+
         for item in self.key_widgets:
             vk_name = item["vk_name"]
-            pressed = self.tracker.is_key_pressed(vk_name)
+            pressed = self.tracker.is_key_pressed(vk_name) or (vk_name in self._injected_keys)
             coached = vk_name in self._coached_keys
             if pressed:
                 if not item["active"]:
@@ -970,7 +1000,8 @@ class KeyboardOverlay:
         fade_dur = self.fade_duration
 
         for item in self.mouse_buttons:
-            pressed = self.tracker.is_key_pressed(item["vk_name"])
+            vk_name = item["vk_name"]
+            pressed = self.tracker.is_key_pressed(vk_name) or (vk_name in self._injected_keys)
             if pressed:
                 if not item["active"]:
                     item["active"] = True

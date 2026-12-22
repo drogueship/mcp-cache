@@ -42,11 +42,15 @@ class KeyShowMCPService:
         captures_dir: Path | None = None,
     ) -> None:
         self.tracker = InputTracker(start_hook=start_input_hook)
-        self.controller = InputController(armed=armed, dry_run=dry_run_input)
+        self.overlay = OverlayBridgeClient(host=overlay_host, port=overlay_port)
+        self.controller = InputController(
+            armed=armed,
+            dry_run=dry_run_input,
+            on_key_visual=self._on_injected_key_visual,
+        )
         self.obs = OBSClient(host=obs_host, port=obs_port, password=obs_password)
         self.vision = VisionEngine(captures_dir=captures_dir)
         self.watcher = VisualWatcher(self.vision, obs_client=self.obs)
-        self.overlay = OverlayBridgeClient(host=overlay_host, port=overlay_port)
 
         self._lock = threading.Lock()
         self._trigger_rules: dict[str, dict[str, Any]] = {}
@@ -75,6 +79,16 @@ class KeyShowMCPService:
     # ------------------------------------------------------------------
     # Internal Event Handlers
     # ------------------------------------------------------------------
+    def _on_injected_key_visual(self, event: str, keys: list[str], duration_s: float) -> None:
+        if not keys:
+            return
+        if event == "pulse":
+            self.overlay.send_fast("pulse_keys", keys=keys, duration_s=duration_s)
+        elif event == "down":
+            self.overlay.send_fast("key_state", key=keys[0], pressed=True)
+        elif event == "up":
+            self.overlay.send_fast("key_state", key=keys[0], pressed=False)
+
     def _on_panic_hotkey(self, _trigger_id: str, _combo: tuple[str, ...]) -> None:
         self.controller.panic_stop(reason="panic_hotkey_ctrl_alt_pause")
         self.overlay.send("banner", text="PANIC STOP: Input Injection Disarmed", duration_s=5.0)
