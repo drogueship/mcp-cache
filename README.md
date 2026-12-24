@@ -1,6 +1,6 @@
 # MCP Cache — Installable MCP Server Collection
 
-A standalone cache of self-contained Model Context Protocol (MCP) servers packaged for one-click installation via [`mcp-proxy`](../mcp-proxy) or direct `pip install`.
+A standalone cache of self-contained Model Context Protocol (MCP) servers packaged for one-click installation via [`mcp-proxy`](www.github.com/drogueship/mcp-proxy) or direct `pip install`.
 
 Each server under `servers/<id>/` is an independent Python package with its own `pyproject.toml`, console entrypoint, and zero dependency on any monolith repo.
 
