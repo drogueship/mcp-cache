@@ -1,22 +1,36 @@
 {
   "id": "armory_mcp",
   "version": "1.3.0",
-  "source_dir": "armory_mcp/extension",
-  "output_dir": "armory_mcp/dist",
+  "source_dir": "c:\\Users\\somebody\\Documents\\code\\mcp-cache\\servers\\armory_mcp\\armory_mcp\\extension",
+  "output_dir": "c:\\Users\\somebody\\Documents\\code\\mcp-cache\\servers\\armory_mcp\\armory_mcp\\dist",
   "modern_extension": {
     "success": true,
     "target": "blender_extensions_4_2_plus",
-    "archive": "armory_mcp/dist/armory_mcp-1.3.0.zip",
-    "bytes": 29830,
-    "sha256": "806d948d07bae550ee32e33ccb3f68d35d7b287e32f9faf352e67e3db048b99c",
-    "validate_passed": true
+    "blender_bin": null,
+    "archive": "c:\\Users\\somebody\\Documents\\code\\mcp-cache\\servers\\armory_mcp\\armory_mcp\\dist\\armory_mcp-1.3.0.zip",
+    "bytes": 30561,
+    "sha256": "bfe54f4c6c589a9b5143a7f34b72a2e98e3c3cf28da6901b2a162d4b1391bb5a",
+    "validate_passed": true,
+    "validate_output": "Built via Python zipfile fallback (no Blender 4.2+ CLI found on host).",
+    "files": [
+      "LICENSE",
+      "README.md",
+      "__init__.py",
+      "armory_ops.py",
+      "blender_manifest.toml",
+      "export_ops.py",
+      "runtime.py",
+      "scene_ops.py",
+      "server.py",
+      "ui.py"
+    ]
   },
   "legacy_addon": {
     "success": true,
     "target": "blender_legacy_2_80_to_3_6",
-    "archive": "armory_mcp/dist/armory_mcp_legacy-1.3.0.zip",
-    "bytes": 29746,
-    "sha256": "d2b762d4a4955f7f4cd7ae2d924fb86a4ff5389dd4acd39059110ca9ec11ee12",
+    "archive": "c:\\Users\\somebody\\Documents\\code\\mcp-cache\\servers\\armory_mcp\\armory_mcp\\dist\\armory_mcp_legacy-1.3.0.zip",
+    "bytes": 30318,
+    "sha256": "87f7c25b7a67c4180c9230401b67009004e6e08b019c894f4cda3e14e248f73e",
     "files": [
       "armory_mcp/LICENSE",
       "armory_mcp/README.md",

@@ -3,6 +3,7 @@
 
 from contextlib import contextmanager, suppress
 import ipaddress
+import socket
 
 try:
     import bpy
@@ -18,11 +19,13 @@ ADDON_NAME = "UPBGE MCP"
 ADDON_VERSION = (1, 3, 0)
 ADDON_PROTOCOL_VERSION = 19
 DEFAULT_HOST = "127.0.0.1"
+NETWORK_HOST = "0.0.0.0"
 DEFAULT_PORT = 9879
 
 active_server = None
 bge_loop_active = False
 user_stopped_server = False
+_cached_lan_ip = None
 
 TARGET_OVERRIDE_ITEMS = [
     ("AUTO", "Auto-Detect", "Automatically detect UPBGE and Blender capabilities"),
@@ -152,15 +155,42 @@ def get_preferences(context=None):
     return getattr(addon, "preferences", None) if addon is not None else None
 
 
-def resolve_bind_address(context=None) -> str:
+def detect_lan_ip(refresh: bool = False) -> str:
+    """Best-effort local LAN IPv4 address for display (cached to keep UI draw fast)."""
+    global _cached_lan_ip
+    if _cached_lan_ip and not refresh:
+        return _cached_lan_ip
+    ip = ""
+    with suppress(Exception):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(("10.255.255.255", 1))
+            ip = s.getsockname()[0]
+        finally:
+            s.close()
+    if not ip or ip.startswith("127."):
+        with suppress(Exception):
+            cand = socket.gethostbyname(socket.gethostname())
+            if cand and not cand.startswith("127."):
+                ip = cand
+    _cached_lan_ip = ip or NETWORK_HOST
+    return _cached_lan_ip
+
+
+def resolve_bind_address(context=None, requested_host=None) -> str:
     """Resolve safe bind address; enforces loopback unless user & Blender online_access permit remote."""
     prefs = get_preferences(context)
-    host = getattr(prefs, "bind_address", DEFAULT_HOST).strip() if prefs else DEFAULT_HOST
+    if requested_host is not None and str(requested_host).strip():
+        host = str(requested_host).strip()
+        explicit_remote = host != DEFAULT_HOST
+    else:
+        host = getattr(prefs, "bind_address", DEFAULT_HOST).strip() if prefs else DEFAULT_HOST
+        explicit_remote = False
     if host.lower() in ("localhost", "127.0.0.1"):
         return "127.0.0.1"
     address = ipaddress.IPv4Address(host)
     if not address.is_loopback:
-        if not (prefs and getattr(prefs, "allow_remote_connections", False)):
+        if not explicit_remote and not (prefs and getattr(prefs, "allow_remote_connections", False)):
             raise ValueError("Non-loopback binding requires 'Allow Remote Connections' in UPBGE MCP preferences")
         if bpy is not None and hasattr(bpy.app, "online_access") and not bpy.app.online_access:
             raise ValueError(

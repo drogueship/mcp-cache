@@ -50,7 +50,7 @@ if bpy is not None:
 
         bind_address: StringProperty(
             name="Bind Address",
-            description="Loopback address (127.0.0.1) recommended for local MCP clients",
+            description="Loopback address (127.0.0.1) for local MCP or 0.0.0.0 for LAN/network clients",
             default=runtime.DEFAULT_HOST,
         )
         port: IntProperty(
@@ -76,7 +76,7 @@ if bpy is not None:
             layout = self.layout
             box = layout.box()
             box.label(text="UPBGE MCP — Native bpy + 60 FPS bge Bridge", icon="LOGIC")
-            box.label(text="Zero external cloud APIs • Zero telemetry • Local loopback port 9879")
+            box.label(text="Zero external cloud APIs • Zero telemetry • Port 9879 (Loopback or Network)")
 
             col = layout.column(align=True)
             col.prop(self, "bind_address")
@@ -85,32 +85,71 @@ if bpy is not None:
             col.separator()
             col.prop(self, "auto_start")
             col.prop(self, "allow_remote_connections")
+            quick_row = layout.row(align=True)
+            quick_row.operator("upbgemcp.start_server", text="Listen on Loopback", icon="LOCKED")
+            quick_row.operator("upbgemcp.start_network", text="Listen on Network", icon="WORLD")
             if self.allow_remote_connections and hasattr(bpy.app, "online_access") and not bpy.app.online_access:
                 warn = layout.box()
                 warn.label(text="Blender 'Allow Online Access' is OFF — remote binds will be refused.", icon="ERROR")
 
+    def _start_or_switch_server(context, target_host: str):
+        runtime.user_stopped_server = False
+        port = runtime.resolve_port(context)
+        host = runtime.resolve_bind_address(context, requested_host=target_host)
+
+        prefs = runtime.get_preferences(context)
+        if prefs is not None:
+            with suppress(Exception):
+                prefs.bind_address = host
+                prefs.allow_remote_connections = (host != runtime.DEFAULT_HOST)
+
+        srv = getattr(bpy.types, "upbgemcp_server", None)
+        if srv is not None and srv.is_serving():
+            if srv.host == host and srv.port == port:
+                return srv, False
+            srv.stop()
+            bpy.types.upbgemcp_server = None
+
+        srv = UPBGEServer(host=host, port=port)
+        srv.start(register_bpy_timer=True)
+        bpy.types.upbgemcp_server = srv
+        if getattr(context, "scene", None) is not None:
+            context.scene.upbgemcp_server_running = True
+        return srv, True
+
     class UPBGEMCP_OT_start_server(bpy.types.Operator):
         bl_idname = "upbgemcp.start_server"
-        bl_label = "Start MCP Bridge"
-        bl_description = "Start the local loopback UPBGE MCP bridge on port 9879"
+        bl_label = "Listen on Loopback"
+        bl_description = "Listen on loopback only (127.0.0.1) for local UPBGE MCP clients"
 
         def execute(self, context):
-            runtime.user_stopped_server = False
-            srv = getattr(bpy.types, "upbgemcp_server", None)
-            if srv is not None and srv.is_serving():
-                self.report({"INFO"}, f"UPBGE MCP already listening on {srv.host}:{srv.port}")
-                return {"FINISHED"}
             try:
-                host = runtime.resolve_bind_address(context)
-                port = runtime.resolve_port(context)
-                srv = UPBGEServer(host=host, port=port)
-                srv.start(register_bpy_timer=True)
-                bpy.types.upbgemcp_server = srv
-                context.scene.upbgemcp_server_running = True
-                self.report({"INFO"}, f"UPBGE MCP listening on {host}:{port}")
+                srv, changed = _start_or_switch_server(context, runtime.DEFAULT_HOST)
+                if not changed:
+                    self.report({"INFO"}, f"UPBGE MCP already listening on loopback {srv.host}:{srv.port}")
+                else:
+                    self.report({"INFO"}, f"UPBGE MCP listening on loopback {srv.host}:{srv.port}")
                 return {"FINISHED"}
             except Exception as exc:
-                self.report({"ERROR"}, f"Failed to start UPBGE MCP: {exc}")
+                self.report({"ERROR"}, f"Failed to start UPBGE MCP on loopback: {exc}")
+                return {"CANCELLED"}
+
+    class UPBGEMCP_OT_start_network(bpy.types.Operator):
+        bl_idname = "upbgemcp.start_network"
+        bl_label = "Listen on Network"
+        bl_description = "Listen on all network interfaces (0.0.0.0) so LAN/remote MCP clients can connect"
+
+        def execute(self, context):
+            try:
+                srv, changed = _start_or_switch_server(context, runtime.NETWORK_HOST)
+                lan_ip = runtime.detect_lan_ip(refresh=True)
+                if not changed:
+                    self.report({"INFO"}, f"UPBGE MCP already listening on network 0.0.0.0:{srv.port} (LAN {lan_ip}:{srv.port})")
+                else:
+                    self.report({"INFO"}, f"UPBGE MCP listening on network 0.0.0.0:{srv.port} (LAN {lan_ip}:{srv.port})")
+                return {"FINISHED"}
+            except Exception as exc:
+                self.report({"ERROR"}, f"Failed to start UPBGE MCP on network: {exc}")
                 return {"CANCELLED"}
 
     class UPBGEMCP_OT_stop_server(bpy.types.Operator):
@@ -200,13 +239,31 @@ if bpy is not None:
             profile = runtime.detect_target_profile(runtime.resolve_target_override(context))
 
             srv_box = layout.box()
+            is_network = running and srv.host != runtime.DEFAULT_HOST
             row = srv_box.row(align=True)
             if running:
-                row.label(text=f"MCP Live {srv.host}:{srv.port}", icon="CHECKMARK")
+                if is_network:
+                    lan_ip = runtime.detect_lan_ip()
+                    row.label(text=f"Network {lan_ip}:{srv.port}", icon="WORLD")
+                else:
+                    row.label(text=f"Loopback {srv.host}:{srv.port}", icon="CHECKMARK")
                 row.operator("upbgemcp.stop_server", text="Stop", icon="CANCEL")
             else:
-                row.label(text="MCP Offline (Local Only)", icon="PAUSE")
-                row.operator("upbgemcp.start_server", text="Start", icon="PLAY")
+                row.label(text="MCP Offline", icon="PAUSE")
+
+            btn_row = srv_box.row(align=True)
+            btn_row.operator(
+                "upbgemcp.start_server",
+                text="Loopback",
+                icon="LOCKED" if (running and not is_network) else "PLAY",
+                depress=(running and not is_network),
+            )
+            btn_row.operator(
+                "upbgemcp.start_network",
+                text="Network",
+                icon="WORLD",
+                depress=is_network,
+            )
             srv_box.prop(scene, "upbgemcp_port", text="Port")
 
             info_box = layout.box()
@@ -225,6 +282,7 @@ if bpy is not None:
     _CLASSES = (
         UPBGEMCPAddonPreferences,
         UPBGEMCP_OT_start_server,
+        UPBGEMCP_OT_start_network,
         UPBGEMCP_OT_stop_server,
         UPBGEMCP_OT_attach_game_hook,
         UPBGEMCP_PT_main,

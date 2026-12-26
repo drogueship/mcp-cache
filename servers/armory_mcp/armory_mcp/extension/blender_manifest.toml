@@ -22,7 +22,7 @@ copyright = [
 
 [permissions]
 files = "Export 3D assets and write Armory3D Haxe traits to Sources"
-network = "Local loopback TCP bridge on 127.0.0.1:9877 for local MCP"
+network = "TCP bridge on port 9877 (127.0.0.1 loopback by default; optional 0.0.0.0 LAN listen)"
 
 [build]
 paths_exclude_pattern = [

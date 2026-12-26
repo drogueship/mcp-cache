@@ -1,22 +1,35 @@
 {
   "id": "upbge_mcp",
   "version": "1.3.0",
-  "source_dir": "upbge_mcp/extension",
-  "output_dir": "upbge_mcp/dist",
+  "source_dir": "c:\\Users\\somebody\\Documents\\code\\mcp-cache\\servers\\upbge_mcp\\upbge_mcp\\extension",
+  "output_dir": "c:\\Users\\somebody\\Documents\\code\\mcp-cache\\servers\\upbge_mcp\\upbge_mcp\\dist",
   "modern_extension": {
     "success": true,
     "target": "upbge_extensions_4_2_plus",
-    "archive": "upbge_mcp/dist/upbge_mcp-1.3.0.zip",
-    "bytes": 35090,
-    "sha256": "4e84440175b6be8942311b44f2042397c207f25f3b341e76e3e3d738edfbe6fe",
-    "validate_passed": true
+    "blender_bin": null,
+    "archive": "c:\\Users\\somebody\\Documents\\code\\mcp-cache\\servers\\upbge_mcp\\upbge_mcp\\dist\\upbge_mcp-1.3.0.zip",
+    "bytes": 20750,
+    "sha256": "351f16045aab17df8260ffa39887430a6f13271e1417df81be991adbefdeb794",
+    "validate_passed": true,
+    "validate_output": "Built via Python zipfile fallback (no Blender 4.2+ CLI found on host).",
+    "files": [
+      "LICENSE",
+      "README.md",
+      "__init__.py",
+      "blender_manifest.toml",
+      "runtime.py",
+      "scene_ops.py",
+      "server.py",
+      "ui.py",
+      "upbge_hook.py"
+    ]
   },
   "legacy_addon": {
     "success": true,
     "target": "upbge_0_36_and_legacy_3_6",
-    "archive": "upbge_mcp/dist/upbge_mcp_legacy-1.3.0.zip",
-    "bytes": 34893,
-    "sha256": "191cd3973f79525659a7474c1441021edcd223eb48a7a99542d50c25fc1e6407",
+    "archive": "c:\\Users\\somebody\\Documents\\code\\mcp-cache\\servers\\upbge_mcp\\upbge_mcp\\dist\\upbge_mcp_legacy-1.3.0.zip",
+    "bytes": 20494,
+    "sha256": "e45c238f0e2fc00c1e69c60e0561f5f7184e1cad6218adf08351267847c48622",
     "files": [
       "upbge_mcp/LICENSE",
       "upbge_mcp/README.md",
